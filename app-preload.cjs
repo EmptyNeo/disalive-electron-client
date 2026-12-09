@@ -13,7 +13,7 @@ function publishTheme() {
   ipcRenderer.send('desktop:theme', {
     background: style.getPropertyValue('--background-tertiary').trim(),
     railGradient: style.getPropertyValue('--app-rail-gradient').trim(),
-    railHeight: window.innerHeight + 38,
+    railHeight: window.innerHeight + 32,
     foreground: style.getPropertyValue('--text-normal').trim(),
     muted: style.getPropertyValue('--text-muted').trim(),
     border: style.getPropertyValue('--outline').trim(),
