@@ -11,7 +11,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   const headerHeight = 32; //в Discord высота 32px
   const allowedPermissions = new Set(['media', 'display-capture', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen']);
   const defaultTheme = { background: '#1e1f22', foreground: '#dbdee1', muted: '#949ba4', border: '#3f4147', accent: '#0e6ee2', danger: '#ed4245' };
-  let theme = { ...defaultTheme, 'rail-gradient': 'none', 'rail-gradient-height': '32px' };
+  let theme = { ...defaultTheme, 'rail-gradient': 'none', 'rail-gradient-height': '32px', snowEnabled: false, isLight: false };
   let mainWindow, appView, titleView, pickerView, tray, trayMenuWindow, notificationWindow, tooltipWindow, splashWindow;
   let updateChoiceResolver = null;
   let checkingUpdates = false;
@@ -54,6 +54,8 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       && nextTheme.railHeight <= 16384) {
       theme['rail-gradient-height'] = `${nextTheme.railHeight}px`;
     }
+    if (typeof nextTheme.snowEnabled === 'boolean') theme.snowEnabled = nextTheme.snowEnabled;
+    if (typeof nextTheme.isLight === 'boolean') theme.isLight = nextTheme.isLight;
     sendTo(titleView, 'desktop:theme', theme);
     if (notificationWindow && !notificationWindow.isDestroyed()) notificationWindow.webContents.send('desktop:theme', theme);
     if (trayMenuWindow && !trayMenuWindow.isDestroyed()) trayMenuWindow.webContents.send('desktop:theme', theme);

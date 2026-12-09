@@ -18,7 +18,9 @@ function publishTheme() {
     muted: style.getPropertyValue('--text-muted').trim(),
     border: style.getPropertyValue('--outline').trim(),
     accent: style.getPropertyValue('--brand').trim(),
-    danger: style.getPropertyValue('--status-danger').trim()
+    danger: style.getPropertyValue('--status-danger').trim(),
+    snowEnabled: document.documentElement.classList.contains('snow-effects-enabled'),
+    isLight: document.documentElement.getAttribute('data-theme') === 'light'
   });
 }
 
@@ -34,7 +36,7 @@ window.addEventListener('DOMContentLoaded', () => {
     for (const record of records) for (const node of record.addedNodes) removePageChrome(node);
   });
   observer.observe(document.body, { childList: true, subtree: true });
-  new MutationObserver(publishTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
+  new MutationObserver(publishTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
   window.addEventListener('resize', publishTheme);
   publishTheme();
   setTimeout(publishTheme, 1000);

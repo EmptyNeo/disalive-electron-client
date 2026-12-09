@@ -38,5 +38,9 @@ window.desktopTitlebar.onMaximized(value => {
   button.querySelector('.restore-icon').hidden = !value;
 });
 window.desktopTitlebar.onTheme(theme => {
-  for (const [key, value] of Object.entries(theme)) document.documentElement.style.setProperty(`--${key}`, value);
+  for (const [key, value] of Object.entries(theme)) {
+    if (typeof value === 'string') document.documentElement.style.setProperty(`--${key}`, value);
+  }
+  document.documentElement.classList.toggle('snow-effects-enabled', Boolean(theme.snowEnabled));
+  document.documentElement.classList.toggle('snow-light', Boolean(theme.isLight));
 });
