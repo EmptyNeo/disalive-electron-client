@@ -13,6 +13,8 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   const defaultTheme = { background: '#1e1f22', foreground: '#dbdee1', muted: '#949ba4', border: '#3f4147', accent: '#0e6ee2', danger: '#ed4245' };
   let theme = { ...defaultTheme, 'rail-gradient': 'none', 'rail-gradient-height': '32px', snowEnabled: false, isLight: false };
   let mainWindow, appView, titleView, pickerView, tray, trayMenuWindow, notificationWindow, tooltipWindow, splashWindow;
+  let notificationCleanupTimer = null;
+  let tooltipCleanupTimer = null;
   let updateChoiceResolver = null;
   let checkingUpdates = false;
   let applicationStarted = false;
@@ -175,10 +177,25 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       contextIsolation: true, nodeIntegration: false, sandbox: true } });
     appView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'app-preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false,
-      backgroundThrottling: false } });
+      backgroundThrottling: true } });
     mainWindow.contentView.addChildView(appView);
     mainWindow.contentView.addChildView(titleView);
     layoutViews();
+    const setWindowHidden = (hidden) => {
+      if (appView?.webContents && !appView.webContents.isDestroyed()) {
+        appView.webContents.setBackgroundThrottling(true);
+        sendTo(appView, 'desktop:visibility', { hidden });
+      }
+      sendTo(titleView, 'desktop:visibility', { hidden });
+      if (hidden && tooltipWindow && !tooltipWindow.isDestroyed()) {
+        tooltipWindow.destroy();
+        tooltipWindow = null;
+      }
+    };
+    mainWindow.on('minimize', () => setWindowHidden(true));
+    mainWindow.on('hide', () => setWindowHidden(true));
+    mainWindow.on('restore', () => setWindowHidden(false));
+    mainWindow.on('show', () => setWindowHidden(false));
     mainWindow.on('resize', layoutViews);
     mainWindow.on('maximize', () => sendTo(titleView, 'desktop:maximized', true));
     mainWindow.on('unmaximize', () => sendTo(titleView, 'desktop:maximized', false));
@@ -352,7 +369,18 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
 
   function layoutNotifications() {
     if (!notificationWindow || notificationWindow.isDestroyed()) return;
-    if (!notifications.length) { notificationWindow.hide(); return; }
+    if (!notifications.length) {
+      notificationWindow.hide();
+      clearTimeout(notificationCleanupTimer);
+      notificationCleanupTimer = setTimeout(() => {
+        if (!notifications.length && notificationWindow && !notificationWindow.isDestroyed()) {
+          notificationWindow.destroy();
+          notificationWindow = null;
+        }
+      }, 10000);
+      return;
+    }
+    clearTimeout(notificationCleanupTimer);
     if (notificationWindow.webContents.isDestroyed() || notificationWindow.webContents.isLoadingMainFrame()) return;
     const display = mainWindow && !mainWindow.isDestroyed()
       ? screen.getDisplayMatching(mainWindow.getBounds())
@@ -476,7 +504,18 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     ipcMain.on('desktop:tooltip', (event, payload) => {
       if (event.sender !== titleView?.webContents) return;
       const requestId = ++tooltipRequest;
-      if (!payload?.text || !mainWindow?.isVisible()) { tooltipWindow?.hide(); return; }
+      if (!payload?.text || !mainWindow?.isVisible()) {
+        tooltipWindow?.hide();
+        clearTimeout(tooltipCleanupTimer);
+        tooltipCleanupTimer = setTimeout(() => {
+          if (tooltipWindow && !tooltipWindow.isDestroyed() && !tooltipWindow.isVisible()) {
+            tooltipWindow.destroy();
+            tooltipWindow = null;
+          }
+        }, 15000);
+        return;
+      }
+      clearTimeout(tooltipCleanupTimer);
       if (!tooltipWindow || tooltipWindow.isDestroyed()) {
         tooltipWindow = new BrowserWindow({ width: 180, height: 34, frame: false, transparent: true,
           show: false, skipTaskbar: true, resizable: false, focusable: false, parent: mainWindow,

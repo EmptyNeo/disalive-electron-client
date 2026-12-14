@@ -5,8 +5,24 @@ contextBridge.exposeInMainWorld('disaliveDesktop', {
   showNotification(data) { ipcRenderer.send('desktop:notification', data); },
   setHotkeys(data) { ipcRenderer.send('desktop:hotkeys', data); },
   onHotkey(callback) { ipcRenderer.on('desktop:hotkey', (_event, action) => callback(action)); },
-  onNavigate(callback) { ipcRenderer.on('desktop:navigate', (_event, route) => callback(route)); }
+  onNavigate(callback) { ipcRenderer.on('desktop:navigate', (_event, route) => callback(route)); },
+  onVisibility(callback) { ipcRenderer.on('desktop:visibility', (_event, state) => callback(state)); }
 });
+
+ipcRenderer.on('desktop:visibility', (_event, state) => {
+  const hidden = Boolean(state?.hidden);
+  document.documentElement?.classList.toggle('desktop-window-hidden', hidden);
+  window.dispatchEvent(new CustomEvent('desktop:visibility', { detail: { hidden } }));
+});
+
+let themeTimer = null;
+function schedulePublishTheme() {
+  if (themeTimer) return;
+  themeTimer = setTimeout(() => {
+    themeTimer = null;
+    publishTheme();
+  }, 120);
+}
 
 function publishTheme() {
   const style = getComputedStyle(document.documentElement);
@@ -24,20 +40,30 @@ function publishTheme() {
   });
 }
 
-function removePageChrome(root) {
-  if (root.nodeType !== Node.ELEMENT_NODE) return;
-  if (root.matches('.navbar, .footer')) root.remove();
-  else root.querySelectorAll('.navbar, .footer').forEach(element => element.remove());
+function injectDesktopStyles() {
+  if (document.getElementById('disalive-desktop-perf-style')) return;
+  const style = document.createElement('style');
+  style.id = 'disalive-desktop-perf-style';
+  style.textContent = `
+    .navbar, .footer { display: none !important; }
+    html.desktop-window-hidden *,
+    html.desktop-window-hidden *::before,
+    html.desktop-window-hidden *::after {
+      animation-play-state: paused !important;
+      transition: none !important;
+    }
+    html.desktop-window-hidden .snow-ambience {
+      display: none !important;
+    }
+  `;
+  (document.head || document.documentElement).appendChild(style);
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  removePageChrome(document.body);
-  const observer = new MutationObserver(records => {
-    for (const record of records) for (const node of record.addedNodes) removePageChrome(node);
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-  new MutationObserver(publishTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
-  window.addEventListener('resize', publishTheme);
+  injectDesktopStyles();
+  document.querySelectorAll('.navbar, .footer').forEach(element => element.remove());
+  new MutationObserver(schedulePublishTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
+  window.addEventListener('resize', schedulePublishTheme, { passive: true });
   publishTheme();
   setTimeout(publishTheme, 1000);
 });

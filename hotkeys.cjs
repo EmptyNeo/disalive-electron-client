@@ -91,7 +91,9 @@ function configure(payload, callback) {
   if (config.pttEnabled && config.ptt || config.sounds.length) {
     start();
     if (monitor?.stdin.writable) monitor.stdin.write([...codes].join(',') + '\n');
-  } else if (monitor?.stdin.writable) monitor.stdin.write('\n');
+  } else {
+    stop();
+  }
 }
 
 function stop() {

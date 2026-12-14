@@ -10,6 +10,7 @@ internal static class HotkeyMonitor
     private static extern short GetAsyncKeyState(int key);
 
     private static readonly object Gate = new object();
+    private static readonly ManualResetEventSlim HasKeys = new ManualResetEventSlim(false);
     private static HashSet<int> watched = new HashSet<int>();
     private static readonly HashSet<int> down = new HashSet<int>();
 
@@ -28,6 +29,8 @@ internal static class HotkeyMonitor
             {
                 watched = next;
                 down.Clear();
+                if (watched.Count > 0) HasKeys.Set();
+                else HasKeys.Reset();
             }
         }
         Environment.Exit(0);
@@ -40,6 +43,7 @@ internal static class HotkeyMonitor
         reader.Start();
         while (true)
         {
+            HasKeys.Wait();
             lock (Gate)
             {
                 foreach (var key in watched)
@@ -49,7 +53,7 @@ internal static class HotkeyMonitor
                     else if (!pressed && down.Remove(key)) Console.WriteLine("U " + key);
                 }
             }
-            Thread.Sleep(16);
+            Thread.Sleep(25);
         }
     }
 }
