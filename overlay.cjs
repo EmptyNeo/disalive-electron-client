@@ -8,7 +8,8 @@ let mainFocused = true;
 let config = {
   enabled: true,
   pinned: true,
-  hotkeyLabels: ['Shift + ~']
+  hotkeyLabels: ['Shift + ~'],
+  widgetPos: null
 };
 let state = {
   inCall: false,
@@ -46,6 +47,7 @@ function pushToRenderer() {
     interactive,
     pinned: config.pinned,
     hotkeyLabels: config.hotkeyLabels,
+    widgetPos: config.widgetPos,
     ...state
   });
   overlayWindow.webContents.send('overlay:theme', theme);
@@ -147,13 +149,22 @@ function ensureWindow() {
   });
 }
 
+function sanitizePos(pos) {
+  if (!pos || typeof pos !== 'object') return null;
+  const x = Number(pos.x);
+  const y = Number(pos.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
 function configure(nextConfig = {}) {
   config = {
     enabled: nextConfig.enabled !== false,
     pinned: nextConfig.pinned !== false,
     hotkeyLabels: Array.isArray(nextConfig.hotkeyLabels)
       ? nextConfig.hotkeyLabels.map(s => String(s || '').trim()).filter(Boolean).slice(0, 10)
-      : config.hotkeyLabels
+      : config.hotkeyLabels,
+    widgetPos: nextConfig.widgetPos !== undefined ? sanitizePos(nextConfig.widgetPos) : config.widgetPos
   };
   if (!config.enabled) {
     interactive = false;
@@ -161,6 +172,12 @@ function configure(nextConfig = {}) {
     return;
   }
   syncWindowVisibility();
+}
+
+function setWidgetPos(pos) {
+  const clean = sanitizePos(pos);
+  if (!clean) return;
+  config.widgetPos = clean;
 }
 
 function toggleInteractive() {
@@ -199,7 +216,11 @@ function updateState(nextState = {}) {
           name: String(p?.name || 'Участник').slice(0, 48),
           avatar: typeof p?.avatar === 'string' && /^https?:\/\//i.test(p.avatar) ? p.avatar : '',
           speaking: Boolean(p?.speaking),
-          muted: Boolean(p?.muted)
+          muted: Boolean(p?.muted),
+          deafened: Boolean(p?.deafened),
+          localMuted: Boolean(p?.localMuted),
+          volume: Number.isFinite(Number(p?.volume)) ? Math.max(0, Math.min(2, Number(p.volume))) : 1,
+          isLocal: Boolean(p?.isLocal)
         }))
       : []
   };
@@ -227,6 +248,7 @@ function destroy() {
 
 module.exports = {
   configure,
+  setWidgetPos,
   toggleInteractive,
   setInteractive,
   setMainWindowFocused,

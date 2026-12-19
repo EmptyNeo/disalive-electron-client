@@ -42,14 +42,33 @@
       </div>
     </header>
 
-    <!-- Compact Discord-style voice HUD widget (visible in passive mode when pinned & in call, and always in interactive mode) -->
+    <!-- Compact Discord-style voice HUD widget (draggable in interactive mode) -->
     <aside class="overlay-voice-widget" id="overlay-voice-widget">
-      <div class="ov-widget-header">
+      <div class="ov-widget-header" id="ov-widget-drag-handle" title="Перетащите, чтобы изменить позицию">
         <span class="ov-live-dot" id="ov-live-dot"></span>
         <span class="ov-channel-name" id="ov-channel-name">Нет активного звонка</span>
+        <span class="ov-drag-grip" aria-hidden="true">⋮⋮</span>
       </div>
       <div class="ov-participants" id="ov-participants"></div>
     </aside>
+
+    <!-- Right-click context menu for call participants (visible only in interactive mode) -->
+    <div class="ov-context-menu" id="ov-user-context-menu" hidden>
+      <div class="ov-ctx-header" id="ov-ctx-user-name">Участник</div>
+      <div class="ov-ctx-volume-block">
+        <div class="ov-ctx-volume-row">
+          <span>Громкость пользователя</span>
+          <span id="ov-ctx-volume-pct">100%</span>
+        </div>
+        <input type="range" id="ov-ctx-volume-slider" class="ov-ctx-slider" min="0" max="2" step="0.01" value="1">
+      </div>
+      <div class="ov-ctx-sep"></div>
+      <label class="ov-ctx-toggle-item" id="ov-ctx-mute-row">
+        <span>Отключить звук</span>
+        <input type="checkbox" id="ov-ctx-mute-toggle">
+        <span class="ov-ctx-switch"></span>
+      </label>
+    </div>
   </div>
   <script src="overlay.js"></script>
 </body>

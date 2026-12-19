@@ -493,16 +493,26 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     ipcMain.on('desktop:overlay-action', (event, action) => {
       const ovWin = overlay.getWindow();
       if (!ovWin || ovWin.isDestroyed() || event.sender !== ovWin.webContents) return;
-      if (action === 'close') {
+      const type = typeof action === 'string' ? action : action?.type;
+      if (type === 'close') {
         overlay.setInteractive(false);
         return;
       }
-      if (action === 'focus-main') {
+      if (type === 'focus-main') {
         overlay.setInteractive(false);
         openMainWindow();
         return;
       }
-      if (['toggle-mic', 'toggle-deafen', 'disconnect', 'toggle-pin'].includes(action)) {
+      if (type === 'save-position' && action && typeof action === 'object') {
+        overlay.setWidgetPos({ x: action.x, y: action.y });
+        sendTo(appView, 'desktop:overlay-action', { type: 'save-position', x: action.x, y: action.y });
+        return;
+      }
+      if (['toggle-mic', 'toggle-deafen', 'disconnect', 'toggle-pin'].includes(type)) {
+        sendTo(appView, 'desktop:overlay-action', type);
+        return;
+      }
+      if (type === 'set-user-volume' || type === 'set-user-mute') {
         sendTo(appView, 'desktop:overlay-action', action);
       }
     });
