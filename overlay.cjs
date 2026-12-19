@@ -1,0 +1,237 @@
+const path = require('node:path');
+const { BrowserWindow, screen } = require('electron');
+
+let overlayWindow = null;
+let ready = false;
+let interactive = false;
+let mainFocused = true;
+let config = {
+  enabled: true,
+  pinned: true,
+  hotkeyLabels: ['Shift + ~']
+};
+let state = {
+  inCall: false,
+  channelName: '',
+  micMuted: false,
+  deafened: false,
+  participants: []
+};
+let theme = {
+  background: '#1e1f22',
+  foreground: '#f2f3f5',
+  muted: '#949ba4',
+  border: 'rgba(255, 255, 255, 0.1)',
+  accent: '#0084ff',
+  danger: '#da373c',
+  isLight: false
+};
+
+function targetDisplayBounds() {
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    if (display?.bounds) return display.bounds;
+  } catch (_) {}
+  return screen.getPrimaryDisplay().bounds;
+}
+
+function shouldShowPassive() {
+  return config.enabled && config.pinned && state.inCall && !mainFocused;
+}
+
+function pushToRenderer() {
+  if (!overlayWindow || overlayWindow.isDestroyed() || !ready) return;
+  overlayWindow.webContents.send('overlay:state', {
+    interactive,
+    pinned: config.pinned,
+    hotkeyLabels: config.hotkeyLabels,
+    ...state
+  });
+  overlayWindow.webContents.send('overlay:theme', theme);
+}
+
+function syncWindowVisibility() {
+  if (!config.enabled) {
+    destroy();
+    return;
+  }
+  const wantVisible = interactive || shouldShowPassive();
+  if (!wantVisible) {
+    if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()) {
+      overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+      overlayWindow.hide();
+    }
+    return;
+  }
+
+  ensureWindow();
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+
+  const bounds = targetDisplayBounds();
+  overlayWindow.setBounds(bounds);
+  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+
+  if (interactive) {
+    overlayWindow.setFocusable(true);
+    overlayWindow.setIgnoreMouseEvents(false);
+    overlayWindow.show();
+    overlayWindow.focus();
+  } else {
+    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+    overlayWindow.setFocusable(false);
+    overlayWindow.showInactive();
+  }
+  pushToRenderer();
+}
+
+function ensureWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed()) return;
+  const bounds = targetDisplayBounds();
+  ready = false;
+  const win = new BrowserWindow({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    focusable: false,
+    show: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'overlay-preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  overlayWindow = win;
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setIgnoreMouseEvents(true, { forward: true });
+
+  win.on('closed', () => {
+    if (overlayWindow === win) {
+      overlayWindow = null;
+      ready = false;
+      interactive = false;
+    }
+  });
+
+  win.on('blur', () => {
+    if (interactive) {
+      interactive = false;
+      syncWindowVisibility();
+    }
+  });
+
+  win.webContents.once('did-finish-load', () => {
+    if (overlayWindow !== win) return;
+    ready = true;
+    pushToRenderer();
+    syncWindowVisibility();
+  });
+
+  void win.loadFile(path.join(__dirname, 'overlay.html')).catch(error => {
+    console.error('Overlay failed to load:', error);
+    if (overlayWindow === win) destroy();
+  });
+}
+
+function configure(nextConfig = {}) {
+  config = {
+    enabled: nextConfig.enabled !== false,
+    pinned: nextConfig.pinned !== false,
+    hotkeyLabels: Array.isArray(nextConfig.hotkeyLabels)
+      ? nextConfig.hotkeyLabels.map(s => String(s || '').trim()).filter(Boolean).slice(0, 10)
+      : config.hotkeyLabels
+  };
+  if (!config.enabled) {
+    interactive = false;
+    destroy();
+    return;
+  }
+  syncWindowVisibility();
+}
+
+function toggleInteractive() {
+  if (!config.enabled) return;
+  interactive = !interactive;
+  syncWindowVisibility();
+}
+
+function setInteractive(value) {
+  if (!config.enabled) {
+    interactive = false;
+    destroy();
+    return;
+  }
+  interactive = Boolean(value);
+  syncWindowVisibility();
+}
+
+function setMainWindowFocused(focused) {
+  mainFocused = Boolean(focused);
+  if (mainFocused && interactive) {
+    interactive = false;
+  }
+  syncWindowVisibility();
+}
+
+function updateState(nextState = {}) {
+  state = {
+    inCall: Boolean(nextState.inCall),
+    channelName: String(nextState.channelName || '').slice(0, 80),
+    micMuted: Boolean(nextState.micMuted),
+    deafened: Boolean(nextState.deafened),
+    participants: Array.isArray(nextState.participants)
+      ? nextState.participants.slice(0, 20).map(p => ({
+          id: String(p?.id || ''),
+          name: String(p?.name || 'Участник').slice(0, 48),
+          avatar: typeof p?.avatar === 'string' && /^https?:\/\//i.test(p.avatar) ? p.avatar : '',
+          speaking: Boolean(p?.speaking),
+          muted: Boolean(p?.muted)
+        }))
+      : []
+  };
+  syncWindowVisibility();
+}
+
+function updateTheme(nextTheme) {
+  if (!nextTheme || typeof nextTheme !== 'object') return;
+  theme = { ...theme, ...nextTheme };
+  pushToRenderer();
+}
+
+function getWindow() {
+  return overlayWindow;
+}
+
+function destroy() {
+  interactive = false;
+  ready = false;
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.destroy();
+  }
+  overlayWindow = null;
+}
+
+module.exports = {
+  configure,
+  toggleInteractive,
+  setInteractive,
+  setMainWindowFocused,
+  updateState,
+  updateTheme,
+  getWindow,
+  destroy
+};

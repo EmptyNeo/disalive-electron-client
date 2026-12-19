@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Disalive Overlay</title>
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+  <div id="overlay-root" class="overlay-root passive">
+    <div id="overlay-backdrop" class="overlay-backdrop" aria-hidden="true"></div>
+
+    <!-- Top interactive bar (visible only in interactive mode) -->
+    <header class="overlay-topbar" id="overlay-topbar">
+      <div class="overlay-brand">
+        <img src="assets/Logo.svg" alt="" class="overlay-logo">
+        <div class="overlay-brand-text">
+          <span class="overlay-title">Disalive Оверлей</span>
+          <span class="overlay-subtitle" id="overlay-hotkey-hint">Нажмите клавишу оверлея или Esc, чтобы вернуться в игру</span>
+        </div>
+      </div>
+
+      <div class="overlay-controls">
+        <button type="button" class="ov-btn" id="ov-mic-btn" title="Микрофон">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <span id="ov-mic-label">Микрофон</span>
+        </button>
+        <button type="button" class="ov-btn" id="ov-deafen-btn" title="Звук">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+          <span id="ov-deafen-label">Звук</span>
+        </button>
+        <button type="button" class="ov-btn danger" id="ov-disconnect-btn" title="Отключиться" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
+          <span>Выйти</span>
+        </button>
+        <span class="ov-sep"></span>
+        <button type="button" class="ov-btn" id="ov-pin-btn" title="Закрепить виджет звонка поверх игры">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+          <span id="ov-pin-label">Закрепить HUD</span>
+        </button>
+        <button type="button" class="ov-btn primary" id="ov-open-main-btn">Открыть Disalive</button>
+        <button type="button" class="ov-btn icon-only" id="ov-close-btn" title="Скрыть оверлей (Esc)" aria-label="Скрыть оверлей">✕</button>
+      </div>
+    </header>
+
+    <!-- Compact Discord-style voice HUD widget (visible in passive mode when pinned & in call, and always in interactive mode) -->
+    <aside class="overlay-voice-widget" id="overlay-voice-widget">
+      <div class="ov-widget-header">
+        <span class="ov-live-dot" id="ov-live-dot"></span>
+        <span class="ov-channel-name" id="ov-channel-name">Нет активного звонка</span>
+      </div>
+      <div class="ov-participants" id="ov-participants"></div>
+    </aside>
+  </div>
+  <script src="overlay.js"></script>
+</body>
+</html>

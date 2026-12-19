@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('disaliveDesktop', {
   showNotification(data) { ipcRenderer.send('desktop:notification', data); },
   setHotkeys(data) { ipcRenderer.send('desktop:hotkeys', data); },
   onHotkey(callback) { ipcRenderer.on('desktop:hotkey', (_event, action) => callback(action)); },
+  setOverlayConfig(data) { ipcRenderer.send('desktop:overlay-config', data); },
+  updateOverlayState(data) { ipcRenderer.send('desktop:overlay-state', data); },
+  onOverlayAction(callback) { ipcRenderer.on('desktop:overlay-action', (_event, action) => callback(action)); },
   onNavigate(callback) { ipcRenderer.on('desktop:navigate', (_event, route) => callback(route)); },
   onVisibility(callback) { ipcRenderer.on('desktop:visibility', (_event, state) => callback(state)); }
 });

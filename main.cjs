@@ -1,5 +1,6 @@
 const path = require('node:path');
 const hotkeys = require('./hotkeys.cjs');
+const overlay = require('./overlay.cjs');
 const updater = require('./updater.cjs');
 const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, desktopCapturer, dialog, ipcMain, screen, session, shell } = require('electron');
 
@@ -192,10 +193,12 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
         tooltipWindow = null;
       }
     };
-    mainWindow.on('minimize', () => setWindowHidden(true));
-    mainWindow.on('hide', () => setWindowHidden(true));
+    mainWindow.on('minimize', () => { setWindowHidden(true); overlay.setMainWindowFocused(false); });
+    mainWindow.on('hide', () => { setWindowHidden(true); overlay.setMainWindowFocused(false); });
     mainWindow.on('restore', () => setWindowHidden(false));
     mainWindow.on('show', () => setWindowHidden(false));
+    mainWindow.on('focus', () => overlay.setMainWindowFocused(true));
+    mainWindow.on('blur', () => overlay.setMainWindowFocused(false));
     mainWindow.on('resize', layoutViews);
     mainWindow.on('maximize', () => sendTo(titleView, 'desktop:maximized', true));
     mainWindow.on('unmaximize', () => sendTo(titleView, 'desktop:maximized', false));
@@ -225,6 +228,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     mainWindow.on('close', event => { if (!quitting) { event.preventDefault(); mainWindow.hide(); } });
     mainWindow.on('closed', () => {
       hotkeys.configure(null, () => {});
+      overlay.destroy();
       if (pickerView && !pickerView.webContents.isDestroyed()) pickerView.webContents.close();
       pickerView = null;
       tooltipWindow?.destroy();
@@ -470,7 +474,37 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     });
     ipcMain.on('desktop:hotkeys', (event, payload) => {
       if (event.sender !== appView?.webContents) return;
-      hotkeys.configure(payload, action => sendTo(appView, 'desktop:hotkey', action));
+      hotkeys.configure(payload, action => {
+        if (action?.type === 'overlay-toggle') {
+          overlay.toggleInteractive();
+          return;
+        }
+        sendTo(appView, 'desktop:hotkey', action);
+      });
+    });
+    ipcMain.on('desktop:overlay-config', (event, payload) => {
+      if (event.sender !== appView?.webContents || !payload) return;
+      overlay.configure(payload);
+    });
+    ipcMain.on('desktop:overlay-state', (event, payload) => {
+      if (event.sender !== appView?.webContents || !payload) return;
+      overlay.updateState(payload);
+    });
+    ipcMain.on('desktop:overlay-action', (event, action) => {
+      const ovWin = overlay.getWindow();
+      if (!ovWin || ovWin.isDestroyed() || event.sender !== ovWin.webContents) return;
+      if (action === 'close') {
+        overlay.setInteractive(false);
+        return;
+      }
+      if (action === 'focus-main') {
+        overlay.setInteractive(false);
+        openMainWindow();
+        return;
+      }
+      if (['toggle-mic', 'toggle-deafen', 'disconnect', 'toggle-pin'].includes(action)) {
+        sendTo(appView, 'desktop:overlay-action', action);
+      }
     });
     ipcMain.on('desktop:title', (event, payload) => {
       if (event.sender !== appView?.webContents || !payload) return;
@@ -488,7 +522,12 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       }
       sendTo(titleView, 'desktop:title', { title, type, icon });
     });
-    ipcMain.on('desktop:theme', (event, payload) => { if (event.sender === appView?.webContents) applyTheme(payload); });
+    ipcMain.on('desktop:theme', (event, payload) => {
+      if (event.sender === appView?.webContents) {
+        applyTheme(payload);
+        overlay.updateTheme(payload);
+      }
+    });
     ipcMain.on('desktop:notification', (event, payload) => { if (event.sender === appView?.webContents) showNotification(payload); });
     ipcMain.on('desktop:control', (event, command) => {
       if (event.sender !== titleView?.webContents || !mainWindow) return;
@@ -570,6 +609,6 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       else startApplication();
       app.on('activate', openMainWindow);
     });
-    app.on('before-quit', () => { quitting = true; hotkeys.stop(); });
+    app.on('before-quit', () => { quitting = true; hotkeys.stop(); overlay.destroy(); });
   }
 }

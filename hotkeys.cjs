@@ -5,7 +5,7 @@ const modifierKeys = [16, 17, 18, 91, 92];
 let monitor = null;
 let buffer = '';
 let pressed = new Set();
-let config = { pttEnabled: false, ptt: null, sounds: [] };
+let config = { pttEnabled: false, ptt: null, sounds: [], overlayEnabled: false, overlayHotkeys: [] };
 let pttActive = false;
 let onAction = () => {};
 
@@ -47,6 +47,9 @@ function handleLine(line) {
   if (down && !modifierKeys.includes(key)) {
     const sound = config.sounds.find(item => item.combo.keyCode === key && matches(item.combo));
     if (sound) onAction({ type: 'sound', soundId: sound.soundId });
+    if (config.overlayEnabled && config.overlayHotkeys.some(combo => combo.keyCode === key && matches(combo))) {
+      onAction({ type: 'overlay-toggle' });
+    }
   }
 }
 
@@ -83,12 +86,19 @@ function configure(payload, callback) {
     sounds: Array.isArray(payload?.sounds) ? payload.sounds.slice(0, 100)
       .filter(item => ['string', 'number'].includes(typeof item?.soundId) && String(item.soundId).length < 100)
       .map(item => ({ soundId: item.soundId, combo: validCombo(item.combo) }))
-      .filter(item => item.combo) : []
+      .filter(item => item.combo) : [],
+    overlayEnabled: payload?.overlayEnabled === true,
+    overlayHotkeys: Array.isArray(payload?.overlayHotkeys) ? payload.overlayHotkeys.slice(0, 20)
+      .map(item => validCombo(item))
+      .filter(Boolean) : []
   };
   const codes = new Set(modifierKeys);
   if (config.pttEnabled && config.ptt) codes.add(config.ptt.keyCode);
   for (const sound of config.sounds) codes.add(sound.combo.keyCode);
-  if (config.pttEnabled && config.ptt || config.sounds.length) {
+  if (config.overlayEnabled) {
+    for (const combo of config.overlayHotkeys) codes.add(combo.keyCode);
+  }
+  if ((config.pttEnabled && config.ptt) || config.sounds.length || (config.overlayEnabled && config.overlayHotkeys.length)) {
     start();
     if (monitor?.stdin.writable) monitor.stdin.write([...codes].join(',') + '\n');
   } else {
