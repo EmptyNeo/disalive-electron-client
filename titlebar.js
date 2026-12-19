@@ -1,5 +1,5 @@
 const resourceBase = 'https://disalive.ru/resources/';
-const bundledLogo = new URL('assets/LogoEmpty.svg', window.location.href).href;
+const bundledLogo = new URL('assets/LogoEmpty.svg?v=3', window.location.href).href;
 const iconFiles = {
   app: bundledLogo,
   server: bundledLogo,
