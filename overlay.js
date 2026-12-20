@@ -96,12 +96,18 @@
     ctxMenu.hidden = true;
   }
 
+  function updateSliderFill(vol) {
+    const pct = Math.max(0, Math.min(100, (vol / 2) * 100));
+    ctxVolumeSlider.style.setProperty('--slider-pct', `${pct.toFixed(1)}%`);
+  }
+
   function openContextMenu(participant, clientX, clientY) {
     if (!isInteractive || !participant || participant.isLocal) return;
     ctxTargetUserId = participant.id;
     ctxName.textContent = participant.name || 'Участник';
     const vol = Number.isFinite(Number(participant.volume)) ? Number(participant.volume) : 1;
     ctxVolumeSlider.value = String(vol);
+    updateSliderFill(vol);
     ctxVolumePct.textContent = `${Math.round(vol * 100)}%`;
     ctxMuteToggle.checked = Boolean(participant.localMuted);
     ctxMenu.hidden = false;
@@ -120,6 +126,7 @@
   ctxVolumeSlider.addEventListener('input', () => {
     if (!ctxTargetUserId) return;
     const volume = parseFloat(ctxVolumeSlider.value);
+    updateSliderFill(volume);
     ctxVolumePct.textContent = `${Math.round(volume * 100)}%`;
     send({ type: 'set-user-volume', userId: ctxTargetUserId, volume });
   });
