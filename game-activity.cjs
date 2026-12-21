@@ -150,19 +150,6 @@ function recomputeAndEmit() {
         if (discordRpcOverlay.state) next.state = discordRpcOverlay.state;
         if (discordRpcOverlay.startedAt) next.startedAt = discordRpcOverlay.startedAt;
       }
-    } else if (discordRpcOverlay) {
-      const fallbackName = (lastRaw?.title || discordRpcOverlay.details || '').trim().slice(0, 80);
-      if (fallbackName) {
-        next = {
-          name: fallbackName,
-          details: discordRpcOverlay.details && discordRpcOverlay.details !== fallbackName ? discordRpcOverlay.details : null,
-          state: discordRpcOverlay.state || null,
-          steamAppId: null,
-          iconUrl: null,
-          startedAt: discordRpcOverlay.startedAt || Date.now(),
-          source: 'rpc'
-        };
-      }
     }
   }
 
