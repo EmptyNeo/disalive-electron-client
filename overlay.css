@@ -257,6 +257,15 @@ html, body {
   text-overflow: ellipsis;
 }
 
+.ov-channel-emoji {
+  width: 15px;
+  height: 15px;
+  vertical-align: -2px;
+  object-fit: contain;
+  display: inline-block;
+  margin: 0 1px;
+}
+
 .ov-participants {
   display: flex;
   flex-direction: column;

@@ -13,7 +13,11 @@
       <div class="loading-pulse-ring"><img src="assets/Logo.svg?v=3" alt=""></div>
     </div>
     <div id="status" role="status" aria-live="polite">Проверяем обновления...</div>
-    <div class="loading-progress-container"><div id="progress" class="loading-progress-fill"></div></div>
+    <div id="progress-wrap" class="loading-progress-container"><div id="progress" class="loading-progress-fill"></div></div>
+    <div id="changelog" class="changelog" hidden>
+      <div class="changelog-title">Что нового</div>
+      <ul id="changelog-list" class="changelog-list"></ul>
+    </div>
     <div id="choices" class="choices" hidden>
       <button id="later" type="button">Позже</button>
       <button id="install" type="button">Установить</button>

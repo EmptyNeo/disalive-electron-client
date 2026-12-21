@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('disaliveDesktop', {
   setOverlayConfig(data) { ipcRenderer.send('desktop:overlay-config', data); },
   updateOverlayState(data) { ipcRenderer.send('desktop:overlay-state', data); },
   onOverlayAction(callback) { ipcRenderer.on('desktop:overlay-action', (_event, action) => callback(action)); },
+  setGameActivityConfig(data) { ipcRenderer.send('desktop:game-activity-config', data); },
+  onGameActivity(callback) { ipcRenderer.on('desktop:game-activity', (_event, activity) => callback(activity)); },
   onNavigate(callback) { ipcRenderer.on('desktop:navigate', (_event, route) => callback(route)); },
   onVisibility(callback) { ipcRenderer.on('desktop:visibility', (_event, state) => callback(state)); }
 });

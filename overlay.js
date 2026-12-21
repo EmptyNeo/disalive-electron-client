@@ -200,9 +200,25 @@
     pinLabel.textContent = data.pinned ? 'HUD закреплён' : 'Закрепить HUD';
 
     liveDot.classList.toggle('active', inCall);
-    channelName.textContent = inCall
-      ? (data.channelName || 'Голосовой звонок')
-      : 'Нет активного звонка';
+    if (!inCall) {
+      channelName.textContent = 'Нет активного звонка';
+    } else if (Array.isArray(data.channelNameParts) && data.channelNameParts.length > 0) {
+      const frag = document.createDocumentFragment();
+      for (const part of data.channelNameParts) {
+        if (part.type === 'emoji' && part.src) {
+          const img = document.createElement('img');
+          img.className = 'ov-channel-emoji';
+          img.src = part.src;
+          img.alt = part.name || '';
+          frag.append(img);
+        } else if (part.type === 'text' && part.value) {
+          frag.append(document.createTextNode(part.value));
+        }
+      }
+      channelName.replaceChildren(frag);
+    } else {
+      channelName.textContent = data.channelName || 'Голосовой звонок';
+    }
 
     currentParticipants = Array.isArray(data.participants) ? data.participants : [];
     participantsEl.replaceChildren();

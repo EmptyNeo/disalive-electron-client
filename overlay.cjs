@@ -14,6 +14,7 @@ let config = {
 let state = {
   inCall: false,
   channelName: '',
+  channelNameParts: null,
   micMuted: false,
   deafened: false,
   participants: []
@@ -204,10 +205,33 @@ function setMainWindowFocused(focused) {
   syncWindowVisibility();
 }
 
+function sanitizeChannelParts(parts) {
+  if (!Array.isArray(parts) || parts.length === 0) return null;
+  const result = [];
+  for (const part of parts.slice(0, 24)) {
+    if (!part || typeof part !== 'object') continue;
+    if (part.type === 'emoji') {
+      const src = typeof part.src === 'string' ? part.src : '';
+      if (/^(https?:\/\/|data:image\/(png|webp|gif|jpeg);base64,)/i.test(src)) {
+        result.push({
+          type: 'emoji',
+          name: String(part.name || '').slice(0, 48),
+          src
+        });
+      }
+    } else if (part.type === 'text') {
+      const value = String(part.value || '').slice(0, 80);
+      if (value) result.push({ type: 'text', value });
+    }
+  }
+  return result.length ? result : null;
+}
+
 function updateState(nextState = {}) {
   state = {
     inCall: Boolean(nextState.inCall),
     channelName: String(nextState.channelName || '').slice(0, 80),
+    channelNameParts: sanitizeChannelParts(nextState.channelNameParts),
     micMuted: Boolean(nextState.micMuted),
     deafened: Boolean(nextState.deafened),
     participants: Array.isArray(nextState.participants)

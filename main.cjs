@@ -1,6 +1,7 @@
 const path = require('node:path');
 const hotkeys = require('./hotkeys.cjs');
 const overlay = require('./overlay.cjs');
+const gameActivity = require('./game-activity.cjs');
 const updater = require('./updater.cjs');
 const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, desktopCapturer, dialog, ipcMain, screen, session, shell } = require('electron');
 
@@ -342,12 +343,21 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
         return;
       }
       showSplash();
+      const notes = String(update.changelog || update.about || '').trim();
       while (!quitting) {
-        updateSplash({ text: `Доступна версия ${update.version}`, progress: 0, choices: true });
+        if (notes && splashWindow && !splashWindow.isDestroyed()) {
+          splashWindow.setSize(430, 440);
+          splashWindow.center();
+        }
+        updateSplash({ text: `Доступна версия ${update.version}`, progress: 0, choices: true, changelog: notes });
         const choice = await new Promise(resolve => { updateChoiceResolver = resolve; });
         updateChoiceResolver = null;
         if (choice !== 'install') break;
         try {
+          if (splashWindow && !splashWindow.isDestroyed()) {
+            splashWindow.setSize(360, 288);
+            splashWindow.center();
+          }
           updateSplash({ text: 'Загружаем обновление...', progress: 0 });
           const files = await updater.download(update, progress =>
             updateSplash({ text: `Загружаем обновление... ${progress}%`, progress }));
@@ -358,7 +368,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
           return;
         } catch (error) {
           console.error('Update installation failed:', error);
-          updateSplash({ text: 'Не удалось установить обновление. Повторите попытку.', progress: 0, choices: true });
+          updateSplash({ text: 'Не удалось установить обновление. Повторите попытку.', progress: 0, choices: true, changelog: notes });
         }
       }
       splashWindow?.close();
@@ -490,6 +500,12 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       if (event.sender !== appView?.webContents || !payload) return;
       overlay.updateState(payload);
     });
+    ipcMain.on('desktop:game-activity-config', (event, payload) => {
+      if (event.sender !== appView?.webContents) return;
+      gameActivity.configure(payload, activity => {
+        sendTo(appView, 'desktop:game-activity', activity);
+      });
+    });
     ipcMain.on('desktop:overlay-action', (event, action) => {
       const ovWin = overlay.getWindow();
       if (!ovWin || ovWin.isDestroyed() || event.sender !== ovWin.webContents) return;
@@ -619,6 +635,6 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       else startApplication();
       app.on('activate', openMainWindow);
     });
-    app.on('before-quit', () => { quitting = true; hotkeys.stop(); overlay.destroy(); });
+    app.on('before-quit', () => { quitting = true; hotkeys.stop(); gameActivity.stop(); overlay.destroy(); });
   }
 }
