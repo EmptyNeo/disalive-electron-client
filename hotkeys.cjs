@@ -1,13 +1,91 @@
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { globalShortcut } = require('electron');
 
 const modifierKeys = [16, 17, 18, 91, 92];
+const SPECIAL_KEY_MAP = {
+  8: 'Backspace', 9: 'Tab', 13: 'Return', 27: 'Escape', 32: 'Space',
+  33: 'PageUp', 34: 'PageDown', 35: 'End', 36: 'Home',
+  37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down',
+  45: 'Insert', 46: 'Delete',
+  106: 'nummult', 107: 'numadd', 109: 'numsub', 110: 'numdec', 111: 'numdiv',
+  186: ';', 187: '=', 188: ',', 189: '-', 190: '.', 191: '/', 192: '`',
+  219: '[', 220: '\\', 221: ']', 222: "'"
+};
+
 let monitor = null;
 let buffer = '';
 let pressed = new Set();
 let config = { pttEnabled: false, ptt: null, sounds: [], overlayEnabled: false, overlayHotkeys: [] };
 let pttActive = false;
 let onAction = () => {};
+const macAccelerators = new Set();
+
+function comboToAccelerator(combo) {
+  if (!combo || !Number.isInteger(combo.keyCode)) return null;
+  const code = combo.keyCode;
+  let keyName = null;
+  if (code >= 65 && code <= 90) keyName = String.fromCharCode(code);
+  else if (code >= 48 && code <= 57) keyName = String.fromCharCode(code);
+  else if (code >= 96 && code <= 105) keyName = `num${code - 96}`;
+  else if (code >= 112 && code <= 135) keyName = `F${code - 111}`;
+  else keyName = SPECIAL_KEY_MAP[code] || null;
+  if (!keyName) return null;
+
+  const parts = [];
+  if (combo.ctrlKey) parts.push('Control');
+  if (combo.altKey) parts.push('Alt');
+  if (combo.shiftKey) parts.push('Shift');
+  if (combo.metaKey) parts.push('Command');
+  parts.push(keyName);
+  return parts.join('+');
+}
+
+function clearMacShortcuts() {
+  if (process.platform !== 'darwin') return;
+  for (const acc of macAccelerators) {
+    try { globalShortcut.unregister(acc); } catch (_) {}
+  }
+  macAccelerators.clear();
+}
+
+function registerMacShortcuts() {
+  if (process.platform !== 'darwin') return;
+  clearMacShortcuts();
+
+  const registerOne = (combo, handler) => {
+    const acc = comboToAccelerator(combo);
+    if (!acc || macAccelerators.has(acc)) return;
+    try {
+      if (globalShortcut.register(acc, handler)) {
+        macAccelerators.add(acc);
+      }
+    } catch (error) {
+      console.error('macOS globalShortcut register error:', acc, error);
+    }
+  };
+
+  if (config.pttEnabled && config.ptt) {
+    registerOne(config.ptt, () => {
+      pttActive = !pttActive;
+      onAction({ type: 'ptt', active: pttActive });
+    });
+  }
+
+  for (const sound of config.sounds) {
+    registerOne(sound.combo, () => {
+      onAction({ type: 'sound', soundId: sound.soundId });
+    });
+  }
+
+  if (config.overlayEnabled) {
+    for (const combo of config.overlayHotkeys) {
+      registerOne(combo, () => {
+        onAction({ type: 'overlay-toggle' });
+      });
+    }
+  }
+}
 
 function validCombo(combo) {
   return combo && Number.isInteger(combo.keyCode) && combo.keyCode > 0 && combo.keyCode < 256
@@ -99,8 +177,12 @@ function configure(payload, callback) {
     for (const combo of config.overlayHotkeys) codes.add(combo.keyCode);
   }
   if ((config.pttEnabled && config.ptt) || config.sounds.length || (config.overlayEnabled && config.overlayHotkeys.length)) {
-    start();
-    if (monitor?.stdin.writable) monitor.stdin.write([...codes].join(',') + '\n');
+    if (process.platform === 'darwin') {
+      registerMacShortcuts();
+    } else {
+      start();
+      if (monitor?.stdin.writable) monitor.stdin.write([...codes].join(',') + '\n');
+    }
   } else {
     stop();
   }
@@ -108,6 +190,7 @@ function configure(payload, callback) {
 
 function stop() {
   releasePtt();
+  clearMacShortcuts();
   monitor?.kill();
   monitor = null;
 }
