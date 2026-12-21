@@ -294,10 +294,62 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     trayMenuWindow.focus();
   }
   function createTray() {
+    if (process.platform === 'darwin') {
+      const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 18, height: 18 });
+      tray = new Tray(icon);
+      tray.setToolTip('Disalive');
+      tray.setContextMenu(Menu.buildFromTemplate([
+        { label: 'Открыть Disalive', click: openMainWindow },
+        { type: 'separator' },
+        { label: 'Выйти', click: () => { quitting = true; app.quit(); } }
+      ]));
+      return;
+    }
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.ico')));
     tray.setToolTip('Disalive');
     tray.on('double-click', openMainWindow);
     tray.on('right-click', () => setTimeout(showTrayMenu, 0));
+  }
+
+  function setupApplicationMenu() {
+    if (process.platform === 'darwin') {
+      Menu.setApplicationMenu(Menu.buildFromTemplate([
+        {
+          label: app.name,
+          submenu: [
+            { role: 'about', label: 'О Disalive' },
+            { type: 'separator' },
+            { role: 'hide', label: 'Скрыть Disalive' },
+            { role: 'hideOthers', label: 'Скрыть остальные' },
+            { role: 'unhide', label: 'Показать все' },
+            { type: 'separator' },
+            { role: 'quit', label: 'Выйти из Disalive' }
+          ]
+        },
+        {
+          label: 'Правка',
+          submenu: [
+            { role: 'undo', label: 'Отменить' },
+            { role: 'redo', label: 'Повторить' },
+            { type: 'separator' },
+            { role: 'cut', label: 'Вырезать' },
+            { role: 'copy', label: 'Копировать' },
+            { role: 'paste', label: 'Вставить' },
+            { role: 'selectAll', label: 'Выбрать всё' }
+          ]
+        },
+        {
+          label: 'Окно',
+          submenu: [
+            { role: 'minimize', label: 'Свернуть' },
+            { role: 'zoom', label: 'Изменить размер' },
+            { role: 'close', label: 'Закрыть окно' }
+          ]
+        }
+      ]));
+      return;
+    }
+    Menu.setApplicationMenu(null);
   }
 
   function showSplash() {
@@ -628,10 +680,10 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     app.on('second-instance', openMainWindow);
     app.whenReady().then(() => {
       if (process.platform === 'win32') app.setAppUserModelId('ru.disalive.desktop');
-      Menu.setApplicationMenu(null);
+      setupApplicationMenu();
       configurePermissions();
       configureIpc();
-      if (app.isPackaged) void checkForUpdates(true);
+      if (app.isPackaged && process.platform === 'win32') void checkForUpdates(true);
       else startApplication();
       app.on('activate', openMainWindow);
     });

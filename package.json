@@ -11,6 +11,9 @@
     "start": "electron .",
     "package:win": "npm run icon && electron-builder --win dir --x64",
     "make:win": "npm run icon && electron-builder --win nsis --x64 && node build-release.cjs",
+    "make:mac": "npm run icon && electron-builder --mac dmg --arm64 --x64",
+    "make:mac:arm64": "npm run icon && electron-builder --mac dmg --arm64",
+    "make:mac:x64": "npm run icon && electron-builder --mac dmg --x64",
     "test:update-package": "node test-update-package.cjs"
   },
   "build": {
@@ -53,6 +56,30 @@
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico",
       "language": "1049"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "category": "public.app-category.social-networking",
+      "artifactName": "Disalive-${arch}.dmg",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "identity": null,
+      "files": [
+        "!*.exe"
+      ]
+    },
+    "dmg": {
+      "title": "Disalive",
+      "artifactName": "Disalive-${arch}.dmg"
     }
   },
   "devDependencies": {

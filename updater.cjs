@@ -18,6 +18,7 @@ function releaseVersion() {
 }
 
 async function check() {
+  if (process.platform !== 'win32') return null;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {

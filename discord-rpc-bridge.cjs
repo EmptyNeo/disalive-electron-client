@@ -1,6 +1,16 @@
 const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
 
-const PIPE_PATH = '\\\\.\\pipe\\discord-ipc-0';
+function getPipePath() {
+  if (process.platform === 'win32') {
+    return '\\\\.\\pipe\\discord-ipc-0';
+  }
+  const baseDir = process.env.XDG_RUNTIME_DIR || process.env.TMPDIR || process.env.TMP || process.env.TEMP || os.tmpdir();
+  return path.join(baseDir, 'discord-ipc-0');
+}
+
 const OP_HANDSHAKE = 0;
 const OP_FRAME = 1;
 const OP_CLOSE = 2;
@@ -139,8 +149,9 @@ function handleSocket(socket) {
 }
 
 function startListening() {
-  if (!enabled || server || process.platform !== 'win32') return;
+  if (!enabled || server || (process.platform !== 'win32' && process.platform !== 'darwin')) return;
 
+  const pipePath = getPipePath();
   const srv = net.createServer(handleSocket);
   srv.on('error', (err) => {
     if (server === srv) server = null;
@@ -154,7 +165,7 @@ function startListening() {
     }
   });
 
-  srv.listen(PIPE_PATH, () => {
+  srv.listen(pipePath, () => {
     server = srv;
   });
 }
@@ -171,6 +182,9 @@ function stop() {
   if (server) {
     try { server.close(); } catch (_) {}
     server = null;
+    if (process.platform === 'darwin') {
+      try { fs.unlinkSync(getPipePath()); } catch (_) {}
+    }
   }
   onActivity(null);
 }

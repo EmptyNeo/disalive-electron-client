@@ -12,6 +12,7 @@ const icoPath = path.join(assets, 'icon.ico');
 
 await mkdir(assets, { recursive: true });
 const svg = await readFile(source);
-const png = new Resvg(svg, { fitTo: { mode: 'width', value: 256 } }).render().asPng();
-await writeFile(pngPath, png);
-await writeFile(icoPath, await pngToIco(pngPath));
+const png1024 = new Resvg(svg, { fitTo: { mode: 'width', value: 1024 } }).render().asPng();
+const png256 = new Resvg(svg, { fitTo: { mode: 'width', value: 256 } }).render().asPng();
+await writeFile(pngPath, png1024);
+await writeFile(icoPath, await pngToIco(png256));
