@@ -5,6 +5,8 @@ let overlayWindow = null;
 let ready = false;
 let interactive = false;
 let mainFocused = true;
+let lastMode = 'hidden'; // 'hidden' | 'passive' | 'interactive'
+let lastBoundsKey = '';
 let config = {
   enabled: true,
   pinned: true,
@@ -54,6 +56,10 @@ function pushToRenderer() {
   overlayWindow.webContents.send('overlay:theme', theme);
 }
 
+function boundsKey(b) {
+  return b ? `${b.x},${b.y},${b.width},${b.height}` : '';
+}
+
 function syncWindowVisibility() {
   if (!config.enabled) {
     destroy();
@@ -63,19 +69,39 @@ function syncWindowVisibility() {
   if (!wantVisible) {
     if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()) {
       overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+      overlayWindow.setFocusable(false);
       overlayWindow.hide();
     }
+    lastMode = 'hidden';
     return;
   }
 
+  const wasCreated = Boolean(overlayWindow && !overlayWindow.isDestroyed());
   ensureWindow();
   if (!overlayWindow || overlayWindow.isDestroyed()) return;
 
-  const bounds = targetDisplayBounds();
-  overlayWindow.setBounds(bounds);
-  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  const nextMode = interactive ? 'interactive' : 'passive';
+  const alreadyVisible = wasCreated && overlayWindow.isVisible();
 
-  if (interactive) {
+  // If the window is already visible in the exact same mode, only push updated data
+  // without touching native window focus/bounds/z-order (prevents stealing focus while typing/gaming).
+  if (alreadyVisible && lastMode === nextMode) {
+    pushToRenderer();
+    return;
+  }
+
+  // Update display bounds only when transitioning from hidden or entering interactive mode
+  if (!alreadyVisible || nextMode === 'interactive') {
+    const bounds = targetDisplayBounds();
+    const key = boundsKey(bounds);
+    if (key !== lastBoundsKey) {
+      overlayWindow.setBounds(bounds);
+      lastBoundsKey = key;
+    }
+  }
+
+  if (nextMode === 'interactive') {
+    overlayWindow.setAlwaysOnTop(true, 'screen-saver');
     overlayWindow.setFocusable(true);
     overlayWindow.setIgnoreMouseEvents(false);
     overlayWindow.show();
@@ -83,8 +109,13 @@ function syncWindowVisibility() {
   } else {
     overlayWindow.setIgnoreMouseEvents(true, { forward: true });
     overlayWindow.setFocusable(false);
-    overlayWindow.showInactive();
+    overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+    if (!alreadyVisible) {
+      overlayWindow.showInactive();
+    }
   }
+
+  lastMode = nextMode;
   pushToRenderer();
 }
 
@@ -118,6 +149,8 @@ function ensureWindow() {
     }
   });
   overlayWindow = win;
+  lastBoundsKey = boundsKey(bounds);
+  lastMode = 'hidden';
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
@@ -127,6 +160,8 @@ function ensureWindow() {
       overlayWindow = null;
       ready = false;
       interactive = false;
+      lastMode = 'hidden';
+      lastBoundsKey = '';
     }
   });
 
@@ -264,6 +299,8 @@ function getWindow() {
 function destroy() {
   interactive = false;
   ready = false;
+  lastMode = 'hidden';
+  lastBoundsKey = '';
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     overlayWindow.destroy();
   }

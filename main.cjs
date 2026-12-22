@@ -179,13 +179,13 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       contextIsolation: true, nodeIntegration: false, sandbox: true } });
     appView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'app-preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false,
-      backgroundThrottling: true } });
+      backgroundThrottling: false } });
     mainWindow.contentView.addChildView(appView);
     mainWindow.contentView.addChildView(titleView);
     layoutViews();
     const setWindowHidden = (hidden) => {
       if (appView?.webContents && !appView.webContents.isDestroyed()) {
-        appView.webContents.setBackgroundThrottling(true);
+        appView.webContents.setBackgroundThrottling(false);
         sendTo(appView, 'desktop:visibility', { hidden });
       }
       sendTo(titleView, 'desktop:visibility', { hidden });
