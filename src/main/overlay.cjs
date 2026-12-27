@@ -1,4 +1,4 @@
-const path = require('node:path');
+const paths = require('./paths.cjs');
 const { BrowserWindow, screen } = require('electron');
 
 let overlayWindow = null;
@@ -142,7 +142,7 @@ function ensureWindow() {
     show: false,
     backgroundColor: '#00000000',
     webPreferences: {
-      preload: path.join(__dirname, 'overlay-preload.cjs'),
+      preload: paths.preload('overlay-preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
@@ -179,7 +179,7 @@ function ensureWindow() {
     syncWindowVisibility();
   });
 
-  void win.loadFile(path.join(__dirname, 'overlay.html')).catch(error => {
+  void win.loadFile(paths.renderer('overlay')).catch(error => {
     console.error('Overlay failed to load:', error);
     if (overlayWindow === win) destroy();
   });

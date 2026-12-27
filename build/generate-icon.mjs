@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import pngToIco from 'png-to-ico';
 
-const directory = path.dirname(fileURLToPath(import.meta.url));
+const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.join(directory, 'assets', 'Logo.svg');
 const assets = path.join(directory, 'assets');
 const pngPath = path.join(assets, 'icon.png');

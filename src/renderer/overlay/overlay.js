@@ -265,14 +265,14 @@
       if (p.muted) {
         const micImg = document.createElement('img');
         micImg.className = 'ov-status-icon mic-off';
-        micImg.src = 'assets/MicrophoneOff.svg';
+        micImg.src = '../../../assets/MicrophoneOff.svg';
         micImg.alt = 'Микрофон выключен';
         icons.append(micImg);
       }
       if (p.deafened || p.localMuted) {
         const headImg = document.createElement('img');
         headImg.className = 'ov-status-icon';
-        headImg.src = 'assets/HeadsetOff.svg';
+        headImg.src = '../../../assets/HeadsetOff.svg';
         headImg.alt = p.localMuted ? 'Звук участника выключен вами' : 'Звук выключен';
         icons.append(headImg);
       }

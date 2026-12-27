@@ -1,5 +1,5 @@
-const path = require('node:path');
 const { spawn } = require('node:child_process');
+const paths = require('./paths.cjs');
 const discordRpc = require('./discord-rpc-bridge.cjs');
 const localRpc = require('./local-rpc-server.cjs');
 
@@ -266,7 +266,7 @@ function handleLine(line) {
 
 function start() {
   if (monitor || process.platform !== 'win32') return;
-  const executable = path.join(__dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked'), 'game-monitor.exe');
+  const executable = paths.nativeExe('game-monitor.exe');
   try {
     monitor = spawn(executable, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     monitor.stdout.setEncoding('utf8');

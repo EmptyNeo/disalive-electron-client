@@ -4,19 +4,20 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const Module = require('node:module');
 
-const release = path.resolve(__dirname, '..', 'release');
-const testDirectory = path.join(__dirname, 'out', 'update-test');
+const desktopDir = path.resolve(__dirname, '..');
+const release = path.resolve(desktopDir, '..', 'release');
+const testDirectory = path.join(desktopDir, 'out', 'update-test');
 fs.mkdirSync(testDirectory, { recursive: true });
 const originalLoad = Module._load;
 Module._load = function(request, parent, isMain) {
   if (request === 'electron') return {
-    app: { getPath: () => testDirectory, getVersion: () => require('./package.json').version },
+    app: { getPath: () => testDirectory, getVersion: () => require('../package.json').version },
     net: { fetch: async () => new Response(Readable.toWeb(
       fs.createReadStream(path.join(release, 'disalive.zip'))), { status: 200 }) }
   };
   return originalLoad.call(this, request, parent, isMain);
 };
-const updater = require('./updater.cjs');
+const updater = require('../src/main/updater.cjs');
 Module._load = originalLoad;
 
 (async () => {

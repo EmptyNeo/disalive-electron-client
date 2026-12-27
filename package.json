@@ -1,42 +1,36 @@
 {
   "name": "disalive-desktop",
   "productName": "Disalive",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "Desktop client for Disalive",
   "author": "Disalive",
   "license": "MIT",
-  "main": "main.cjs",
+  "main": "src/main/main.cjs",
   "scripts": {
-    "icon": "node generate-icon.mjs",
+    "icon": "node build/generate-icon.mjs",
     "start": "electron .",
     "package:win": "npm run icon && electron-builder --win dir --x64",
-    "make:win": "npm run icon && electron-builder --win nsis --x64 && node build-release.cjs",
+    "make:win": "npm run icon && electron-builder --win nsis --x64 && node build/build-release.cjs",
     "make:mac": "npm run icon && electron-builder --mac dmg --arm64 --x64",
     "make:mac:arm64": "npm run icon && electron-builder --mac dmg --arm64",
     "make:mac:x64": "npm run icon && electron-builder --mac dmg --x64",
-    "test:update-package": "node test-update-package.cjs"
+    "test:update-package": "node build/test-update-package.cjs"
   },
   "build": {
     "appId": "ru.disalive.desktop",
     "productName": "Disalive",
-    "buildVersion": "1.0.13.0",
+    "buildVersion": "1.0.14.0",
     "directories": {
-      "output": "out/1.0.13.0"
+      "output": "out/1.0.14.0"
     },
     "files": [
-      "**/*",
-      "!out/**",
-      "!*.cs",
-      "!*.md",
-      "!forge.config.cjs",
-      "!installer.nsh",
-      "!build-release.cjs",
-      "!test-update-package.cjs"
+      "src/**/*",
+      "assets/**/*",
+      "native/*.exe",
+      "package.json"
     ],
     "asarUnpack": [
-      "hotkey-monitor.exe",
-      "game-monitor.exe",
-      "update-helper.exe"
+      "native/*.exe"
     ],
     "extraFiles": [
       "LICENSE"
@@ -50,7 +44,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "include": "installer.nsh",
+      "include": "build/installer.nsh",
       "license": "LICENSE",
       "artifactName": "DLInstall.exe",
       "installerIcon": "assets/icon.ico",
@@ -74,7 +68,7 @@
       "gatekeeperAssess": false,
       "identity": null,
       "files": [
-        "!*.exe"
+        "!native/*.exe"
       ]
     },
     "dmg": {

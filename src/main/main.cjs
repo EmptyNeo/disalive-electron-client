@@ -1,4 +1,5 @@
 const path = require('node:path');
+const paths = require('./paths.cjs');
 const hotkeys = require('./hotkeys.cjs');
 const overlay = require('./overlay.cjs');
 const gameActivity = require('./game-activity.cjs');
@@ -25,6 +26,15 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   const notificationTimers = new Map();
   let tooltipRequest = 0;
   let quitting = false;
+  let windowHidden = false;
+  let activeCall = false;
+
+  function syncBackgroundThrottling() {
+    if (!appView?.webContents || appView.webContents.isDestroyed()) return;
+    // Allow Chromium to throttle rendering, GIF decoding and timers when hidden to tray
+    // while keeping full responsiveness during an active voice/video call.
+    appView.webContents.setBackgroundThrottling(windowHidden && !activeCall);
+  }
 
   function isSiteUrl(value) {
     try { return new URL(value).origin === siteOrigin; } catch { return false; }
@@ -69,7 +79,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   async function selectDisplaySource() {
     return new Promise(resolve => {
       pickerView = new WebContentsView({ webPreferences: {
-        preload: path.join(__dirname, 'screen-picker-preload.cjs'),
+        preload: paths.preload('screen-picker-preload.cjs'),
         contextIsolation: true, nodeIntegration: false, sandbox: true
       } });
       pickerView.setBackgroundColor('#00000000');
@@ -136,7 +146,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
           if (mainWindow?.isVisible() && !mainWindow.isMinimized()) void refresh();
         }, 3000);
       });
-      pickerView.webContents.loadFile(path.join(__dirname, 'screen-picker.html')).catch(() => finish(null));
+      pickerView.webContents.loadFile(paths.renderer('screen-picker')).catch(() => finish(null));
     });
   }
   function configurePermissions() {
@@ -174,18 +184,19 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   function createMainWindow() {
     mainWindow = new BrowserWindow({ title: 'Disalive', width: 1280, height: 800, minWidth: 800, minHeight: 600,
       frame: false, backgroundColor: '#1e1f22', autoHideMenuBar: true,
-      icon: path.join(__dirname, 'assets', 'icon.png') });
-    titleView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'titlebar-preload.cjs'),
+      icon: paths.asset('icon.png') });
+    titleView = new WebContentsView({ webPreferences: { preload: paths.preload('titlebar-preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true } });
-    appView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'app-preload.cjs'),
+    appView = new WebContentsView({ webPreferences: { preload: paths.preload('app-preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false,
-      backgroundThrottling: false } });
+      backgroundThrottling: true } });
     mainWindow.contentView.addChildView(appView);
     mainWindow.contentView.addChildView(titleView);
     layoutViews();
     const setWindowHidden = (hidden) => {
+      windowHidden = Boolean(hidden);
       if (appView?.webContents && !appView.webContents.isDestroyed()) {
-        appView.webContents.setBackgroundThrottling(false);
+        syncBackgroundThrottling();
         sendTo(appView, 'desktop:visibility', { hidden });
       }
       sendTo(titleView, 'desktop:visibility', { hidden });
@@ -262,7 +273,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       sendTo(titleView, 'desktop:theme', theme);
       updateNavigation();
     });
-    void titleView.webContents.loadFile(path.join(__dirname, 'titlebar.html'));
+    void titleView.webContents.loadFile(paths.renderer('titlebar'));
     void appView.webContents.loadURL(siteUrl).catch(() => {});
   }
 
@@ -273,7 +284,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     if (!trayMenuWindow) {
       trayMenuWindow = new BrowserWindow({ width: trayMenuWidth, height: trayMenuHeight, frame: false, transparent: true, show: false,
         skipTaskbar: true, resizable: false, alwaysOnTop: true,
-        webPreferences: { preload: path.join(__dirname, 'tray-menu-preload.cjs'),
+        webPreferences: { preload: paths.preload('tray-menu-preload.cjs'),
           contextIsolation: true, nodeIntegration: false, sandbox: true } });
       trayMenuWindow.on('blur', () => {
         const delay = Math.max(0, 250 - (Date.now() - trayMenuShownAt));
@@ -282,7 +293,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
         }, delay);
       });
       trayMenuWindow.webContents.once('did-finish-load', () => trayMenuWindow.webContents.send('desktop:theme', theme));
-      void trayMenuWindow.loadFile(path.join(__dirname, 'tray-menu.html'));
+      void trayMenuWindow.loadFile(paths.renderer('tray-menu'));
     }
     const bounds = tray.getBounds();
     const { workArea } = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y });
@@ -295,7 +306,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   }
   function createTray() {
     if (process.platform === 'darwin') {
-      const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 18, height: 18 });
+      const icon = nativeImage.createFromPath(paths.asset('icon.png')).resize({ width: 18, height: 18 });
       tray = new Tray(icon);
       tray.setToolTip('Disalive');
       tray.setContextMenu(Menu.buildFromTemplate([
@@ -305,7 +316,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       ]));
       return;
     }
-    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.ico')));
+    tray = new Tray(nativeImage.createFromPath(paths.asset('icon.ico')));
     tray.setToolTip('Disalive');
     tray.on('double-click', openMainWindow);
     tray.on('right-click', () => setTimeout(showTrayMenu, 0));
@@ -355,11 +366,11 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   function showSplash() {
     if (splashWindow && !splashWindow.isDestroyed()) { splashWindow.show(); return; }
     splashWindow = new BrowserWindow({ width: 360, height: 288, frame: false, resizable: false,
-      backgroundColor: '#1e1f22', skipTaskbar: true, icon: path.join(__dirname, 'assets', 'icon.png'),
-      webPreferences: { preload: path.join(__dirname, 'splash-preload.cjs'),
+      backgroundColor: '#1e1f22', skipTaskbar: true, icon: paths.asset('icon.png'),
+      webPreferences: { preload: paths.preload('splash-preload.cjs'),
         contextIsolation: true, nodeIntegration: false, sandbox: true } });
     splashWindow.on('closed', () => { splashWindow = null; });
-    void splashWindow.loadFile(path.join(__dirname, 'splash.html'));
+    void splashWindow.loadFile(paths.renderer('splash'));
   }
 
   function updateSplash(state) {
@@ -469,7 +480,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     if (notificationWindow && !notificationWindow.isDestroyed() && !notificationWindow.webContents.isDestroyed()) return;
     const window = new BrowserWindow({ width: 366, height: 80, frame: false, transparent: true,
       show: false, alwaysOnTop: true, skipTaskbar: true, resizable: false,
-      webPreferences: { preload: path.join(__dirname, 'notification-preload.cjs'),
+      webPreferences: { preload: paths.preload('notification-preload.cjs'),
         contextIsolation: true, nodeIntegration: false, sandbox: true } });
     notificationWindow = window;
     window.on('closed', () => {
@@ -496,7 +507,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     window.webContents.on('did-finish-load', () => {
       if (notificationWindow === window) layoutNotifications();
     });
-    void window.loadFile(path.join(__dirname, 'notification.html')).catch(error => {
+    void window.loadFile(paths.renderer('notification')).catch(error => {
       console.error('Notification overlay failed to load:', error);
       if (notificationWindow === window) {
         notificationWindow = null;
@@ -550,6 +561,11 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     });
     ipcMain.on('desktop:overlay-state', (event, payload) => {
       if (event.sender !== appView?.webContents || !payload) return;
+      const nextInCall = Boolean(payload.inCall);
+      if (nextInCall !== activeCall) {
+        activeCall = nextInCall;
+        syncBackgroundThrottling();
+      }
       overlay.updateState(payload);
     });
     ipcMain.on('desktop:game-activity-config', (event, payload) => {
@@ -636,11 +652,11 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       if (!tooltipWindow || tooltipWindow.isDestroyed()) {
         tooltipWindow = new BrowserWindow({ width: 180, height: 34, frame: false, transparent: true,
           show: false, skipTaskbar: true, resizable: false, focusable: false, parent: mainWindow,
-          webPreferences: { preload: path.join(__dirname, 'tooltip-preload.cjs'),
+          webPreferences: { preload: paths.preload('tooltip-preload.cjs'),
             contextIsolation: true, nodeIntegration: false, sandbox: true } });
         tooltipWindow.setIgnoreMouseEvents(true);
         tooltipWindow.webContents.once('did-finish-load', () => tooltipWindow.webContents.send('desktop:theme', theme));
-        void tooltipWindow.loadFile(path.join(__dirname, 'tooltip.html'));
+        void tooltipWindow.loadFile(paths.renderer('tooltip'));
       }
       const text = String(payload.text).slice(0, 80);
       const width = Math.min(230, Math.max(76, text.length * 8 + 24));

@@ -3,9 +3,10 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const AdmZip = require('adm-zip');
 
-const version = require('./package.json').build.buildVersion;
-const installer = path.join(__dirname, 'out', version, 'DLInstall.exe');
-const release = path.resolve(__dirname, '..', 'release');
+const desktopDir = path.resolve(__dirname, '..');
+const version = require('../package.json').build.buildVersion;
+const installer = path.join(desktopDir, 'out', version, 'DLInstall.exe');
+const release = path.resolve(desktopDir, '..', 'release');
 if (!fs.existsSync(installer)) throw new Error(`Installer not found: ${installer}`);
 
 fs.mkdirSync(release, { recursive: true });

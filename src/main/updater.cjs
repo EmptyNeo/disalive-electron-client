@@ -1,4 +1,5 @@
 const path = require('node:path');
+const paths = require('./paths.cjs');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const crypto = require('node:crypto');
@@ -75,8 +76,7 @@ async function download(update, onProgress) {
     }
     archive.extractEntryTo(installerEntry, directory, false, true);
     const helper = path.join(directory, 'update-helper.exe');
-    const unpackedDirectory = __dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked');
-    await fsp.copyFile(path.join(unpackedDirectory, 'update-helper.exe'), helper);
+    await fsp.copyFile(paths.nativeExe('update-helper.exe'), helper);
     return { installer: path.join(directory, 'DLInstall.exe'), helper };
   } catch (error) {
     await fsp.rm(directory, { recursive: true, force: true });

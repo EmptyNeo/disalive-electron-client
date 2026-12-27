@@ -1,5 +1,5 @@
-const path = require('node:path');
 const { spawn } = require('node:child_process');
+const paths = require('./paths.cjs');
 const { globalShortcut } = require('electron');
 
 const modifierKeys = [16, 17, 18, 91, 92];
@@ -133,7 +133,7 @@ function handleLine(line) {
 
 function start() {
   if (monitor || process.platform !== 'win32') return;
-  const executable = path.join(__dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked'), 'hotkey-monitor.exe');
+  const executable = paths.nativeExe('hotkey-monitor.exe');
   try {
     monitor = spawn(executable, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     monitor.stdout.setEncoding('ascii');
