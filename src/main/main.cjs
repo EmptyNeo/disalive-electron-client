@@ -4,7 +4,7 @@ const hotkeys = require('./hotkeys.cjs');
 const overlay = require('./overlay.cjs');
 const gameActivity = require('./game-activity.cjs');
 const updater = require('./updater.cjs');
-const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, desktopCapturer, dialog, ipcMain, screen, session, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, desktopCapturer, dialog, ipcMain, screen, session, shell, clipboard } = require('electron');
 
 if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   app.quit();
@@ -17,6 +17,9 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   let theme = { ...defaultTheme, 'rail-gradient': 'none', 'rail-gradient-height': '32px', snowEnabled: false, isLight: false };
   let mainWindow, appView, titleView, pickerView, activityView, tray, trayMenuWindow, notificationWindow, tooltipWindow, splashWindow;
   let activityBounds = null;
+  let activityAllowedHosts = new Set();
+  let activityClipboardTimer = null;
+  let lastActivityClipboard = '';
   let notificationCleanupTimer = null;
   let tooltipCleanupTimer = null;
   let updateChoiceResolver = null;
@@ -187,8 +190,35 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     activityView.setBounds({ x, y, width, height });
     activityView.setVisible(true);
   }
+  function stopActivityClipboardWatch() {
+    if (activityClipboardTimer) {
+      clearInterval(activityClipboardTimer);
+      activityClipboardTimer = null;
+    }
+  }
+  function startActivityClipboardWatch() {
+    stopActivityClipboardWatch();
+    try { lastActivityClipboard = clipboard.readText().trim(); } catch { lastActivityClipboard = ''; }
+    activityClipboardTimer = setInterval(() => {
+      if (!activityView || activityView.webContents.isDestroyed() || !activityBounds?.visible || windowHidden) return;
+      let text = '';
+      try { text = clipboard.readText().trim(); } catch { return; }
+      if (!text || text === lastActivityClipboard || text.length > 512) return;
+      lastActivityClipboard = text;
+      if (!isSafeActivityUrl(text)) return;
+      try {
+        const parsed = new URL(text);
+        const hostOk = activityAllowedHosts.size === 0 || activityAllowedHosts.has(parsed.hostname);
+        if (hostOk && (parsed.search || parsed.hash)) {
+          sendTo(appView, 'desktop:activity-url-changed', text);
+        }
+      } catch { /* ignore */ }
+    }, 500);
+  }
   function closeActivityView() {
+    stopActivityClipboardWatch();
     activityBounds = null;
+    activityAllowedHosts = new Set();
     if (!activityView) return;
     if (mainWindow && !mainWindow.isDestroyed()) {
       try { mainWindow.contentView.removeChildView(activityView); } catch { /* ignore */ }
@@ -199,6 +229,14 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   function openActivityView(payload) {
     if (!mainWindow || mainWindow.isDestroyed() || !payload || !isSafeActivityUrl(payload.url)) return;
     activityBounds = payload.bounds || null;
+    const hosts = new Set();
+    if (Array.isArray(payload.allowedHosts)) {
+      for (const h of payload.allowedHosts) {
+        if (typeof h === 'string' && h.trim()) hosts.add(h.trim().toLowerCase());
+      }
+    }
+    try { hosts.add(new URL(payload.url).hostname.toLowerCase()); } catch { /* ignore */ }
+    activityAllowedHosts = hosts;
     if (!activityView || activityView.webContents.isDestroyed()) {
       activityView = new WebContentsView({
         webPreferences: {
@@ -222,6 +260,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       mainWindow.contentView.addChildView(activityView);
     }
     positionActivityView();
+    startActivityClipboardWatch();
     if (activityView.webContents.getURL() !== payload.url) {
       void activityView.webContents.loadURL(payload.url).catch(() => {});
     }
