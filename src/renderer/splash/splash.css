@@ -4,8 +4,8 @@ body { display: grid; place-items: center; overflow: hidden; color: #f2f3f5; bac
 main { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 22px 24px; }
 .loading-logo-wrapper { position: relative; display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin-bottom: 18px; flex-shrink: 0; }
 .loading-main-circle { position: absolute; inset: 0; border: 4px solid rgba(79,84,92,.4); border-top-color: #0e6ee2; border-radius: 50%; animation: loading-spin 1.2s cubic-bezier(.68,-.55,.27,1.55) infinite; }
-.loading-pulse-ring { display: grid; place-items: center; width: 70%; height: 70%; border-radius: 50%; background: #0e6ee2; animation: loading-pulse 2s ease-in-out infinite; }
-.loading-pulse-ring img { width: 72%; height: 72%; object-fit: contain; }
+.loading-pulse-ring { display: flex; align-items: center; justify-content: center; width: calc(100% - 10px); height: calc(100% - 10px); border-radius: 50%; overflow: hidden; animation: loading-pulse 2s ease-in-out infinite; }
+.loading-pulse-ring img { display: block; width: 100%; height: 100%; object-fit: cover; }
 #status { min-height: 20px; max-width: 360px; color: #f2f3f5; font-size: 14px; font-weight: 600; text-align: center; }
 .loading-progress-container { width: 260px; height: 6px; margin-top: 12px; overflow: hidden; border-radius: 10px; background: #111214; }
 .loading-progress-container[hidden] { display: none; }
@@ -23,4 +23,4 @@ button:hover { background: #53565e; }
 #install { background: #0e6ee2; }
 #install:hover { background: #0b5ac0; }
 @keyframes loading-spin { to { transform: rotate(360deg); } }
-@keyframes loading-pulse { 0%,100% { opacity: .8; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes loading-pulse { 0%,100% { opacity: .9; transform: scale(.96); } 50% { opacity: 1; transform: scale(1); } }
