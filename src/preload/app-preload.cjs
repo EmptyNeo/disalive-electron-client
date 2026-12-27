@@ -11,7 +11,15 @@ contextBridge.exposeInMainWorld('disaliveDesktop', {
   setGameActivityConfig(data) { ipcRenderer.send('desktop:game-activity-config', data); },
   onGameActivity(callback) { ipcRenderer.on('desktop:game-activity', (_event, activity) => callback(activity)); },
   onNavigate(callback) { ipcRenderer.on('desktop:navigate', (_event, route) => callback(route)); },
-  onVisibility(callback) { ipcRenderer.on('desktop:visibility', (_event, state) => callback(state)); }
+  onVisibility(callback) { ipcRenderer.on('desktop:visibility', (_event, state) => callback(state)); },
+  openActivity(payload) { ipcRenderer.send('desktop:activity-open', payload); },
+  updateActivityBounds(bounds) { ipcRenderer.send('desktop:activity-bounds', bounds); },
+  closeActivity() { ipcRenderer.send('desktop:activity-close'); },
+  onActivityUrlChanged(callback) {
+    const handler = (_event, url) => callback(url);
+    ipcRenderer.on('desktop:activity-url-changed', handler);
+    return () => ipcRenderer.removeListener('desktop:activity-url-changed', handler);
+  }
 });
 
 ipcRenderer.on('desktop:visibility', (_event, state) => {

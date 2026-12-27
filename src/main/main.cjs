@@ -15,7 +15,8 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   const allowedPermissions = new Set(['media', 'display-capture', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen']);
   const defaultTheme = { background: '#1e1f22', foreground: '#dbdee1', muted: '#949ba4', border: '#3f4147', accent: '#0e6ee2', danger: '#ed4245' };
   let theme = { ...defaultTheme, 'rail-gradient': 'none', 'rail-gradient-height': '32px', snowEnabled: false, isLight: false };
-  let mainWindow, appView, titleView, pickerView, tray, trayMenuWindow, notificationWindow, tooltipWindow, splashWindow;
+  let mainWindow, appView, titleView, pickerView, activityView, tray, trayMenuWindow, notificationWindow, tooltipWindow, splashWindow;
+  let activityBounds = null;
   let notificationCleanupTimer = null;
   let tooltipCleanupTimer = null;
   let updateChoiceResolver = null;
@@ -164,6 +165,68 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     });
   }
 
+  function isSafeActivityUrl(value) {
+    try {
+      const url = new URL(String(value || ''));
+      if (url.protocol === 'https:') return true;
+      if (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) return true;
+      return false;
+    } catch { return false; }
+  }
+  function positionActivityView() {
+    if (!activityView || !mainWindow || mainWindow.isDestroyed()) return;
+    if (!activityBounds || !activityBounds.visible || pickerView || windowHidden) {
+      activityView.setVisible(false);
+      return;
+    }
+    const yOffset = htmlFullscreen ? 0 : headerHeight;
+    const x = Math.max(0, Math.round(Number(activityBounds.x || 0)));
+    const y = Math.max(yOffset, Math.round(Number(activityBounds.y || 0) + yOffset));
+    const width = Math.max(1, Math.round(Number(activityBounds.width || 1)));
+    const height = Math.max(1, Math.round(Number(activityBounds.height || 1)));
+    activityView.setBounds({ x, y, width, height });
+    activityView.setVisible(true);
+  }
+  function closeActivityView() {
+    activityBounds = null;
+    if (!activityView) return;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.contentView.removeChildView(activityView); } catch { /* ignore */ }
+    }
+    if (!activityView.webContents.isDestroyed()) activityView.webContents.close();
+    activityView = null;
+  }
+  function openActivityView(payload) {
+    if (!mainWindow || mainWindow.isDestroyed() || !payload || !isSafeActivityUrl(payload.url)) return;
+    activityBounds = payload.bounds || null;
+    if (!activityView || activityView.webContents.isDestroyed()) {
+      activityView = new WebContentsView({
+        webPreferences: {
+          partition: 'persist:activities',
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          webviewTag: false
+        }
+      });
+      activityView.setBackgroundColor('#1a1b1e');
+      activityView.webContents.setWindowOpenHandler(({ url }) => {
+        if (isSafeActivityUrl(url)) openExternalUrl(url);
+        return { action: 'deny' };
+      });
+      const emitUrl = (_event, url) => {
+        if (isSafeActivityUrl(url)) sendTo(appView, 'desktop:activity-url-changed', url);
+      };
+      activityView.webContents.on('did-navigate', emitUrl);
+      activityView.webContents.on('did-navigate-in-page', emitUrl);
+      mainWindow.contentView.addChildView(activityView);
+    }
+    positionActivityView();
+    if (activityView.webContents.getURL() !== payload.url) {
+      void activityView.webContents.loadURL(payload.url).catch(() => {});
+    }
+  }
+
   function layoutViews() {
     if (!mainWindow || !titleView || !appView) return;
     const [width, height] = mainWindow.getContentSize();
@@ -171,6 +234,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     if (!htmlFullscreen) titleView.setBounds({ x: 0, y: 0, width, height: headerHeight });
     appView.setBounds({ x: 0, y: htmlFullscreen ? 0 : headerHeight,
       width, height: Math.max(1, height - (htmlFullscreen ? 0 : headerHeight)) });
+    positionActivityView();
     pickerView?.setBounds({ x: 0, y: 0, width, height });
   }
   function openMainWindow() {
@@ -195,6 +259,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     layoutViews();
     const setWindowHidden = (hidden) => {
       windowHidden = Boolean(hidden);
+      positionActivityView();
       if (appView?.webContents && !appView.webContents.isDestroyed()) {
         syncBackgroundThrottling();
         sendTo(appView, 'desktop:visibility', { hidden });
@@ -241,6 +306,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     mainWindow.on('closed', () => {
       hotkeys.configure(null, () => {});
       overlay.destroy();
+      closeActivityView();
       if (pickerView && !pickerView.webContents.isDestroyed()) pickerView.webContents.close();
       pickerView = null;
       tooltipWindow?.destroy();
@@ -565,8 +631,22 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       if (nextInCall !== activeCall) {
         activeCall = nextInCall;
         syncBackgroundThrottling();
+        if (!activeCall) closeActivityView();
       }
       overlay.updateState(payload);
+    });
+    ipcMain.on('desktop:activity-open', (event, payload) => {
+      if (event.sender !== appView?.webContents) return;
+      openActivityView(payload);
+    });
+    ipcMain.on('desktop:activity-bounds', (event, bounds) => {
+      if (event.sender !== appView?.webContents) return;
+      activityBounds = bounds || null;
+      positionActivityView();
+    });
+    ipcMain.on('desktop:activity-close', (event) => {
+      if (event.sender !== appView?.webContents) return;
+      closeActivityView();
     });
     ipcMain.on('desktop:game-activity-config', (event, payload) => {
       if (event.sender !== appView?.webContents) return;
