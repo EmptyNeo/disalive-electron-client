@@ -183,11 +183,30 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       return;
     }
     const yOffset = htmlFullscreen ? 0 : headerHeight;
-    const x = Math.max(0, Math.round(Number(activityBounds.x || 0)));
-    const y = Math.max(yOffset, Math.round(Number(activityBounds.y || 0) + yOffset));
-    const width = Math.max(1, Math.round(Number(activityBounds.width || 1)));
-    const height = Math.max(1, Math.round(Number(activityBounds.height || 1)));
+    const zoom = (appView && !appView.webContents.isDestroyed())
+      ? (appView.webContents.getZoomFactor() || 1)
+      : 1;
+    const [contentWidth, contentHeight] = mainWindow.getContentSize();
+    const rawX = Math.round(Number(activityBounds.x || 0) * zoom);
+    const rawY = Math.round(Number(activityBounds.y || 0) * zoom) + yOffset;
+    const rawWidth = Math.round(Number(activityBounds.width || 0) * zoom);
+    const rawHeight = Math.round(Number(activityBounds.height || 0) * zoom);
+
+    const x = Math.max(0, Math.min(rawX, contentWidth));
+    const y = Math.max(yOffset, Math.min(rawY, contentHeight));
+    const width = Math.max(0, Math.min(rawWidth - Math.max(0, x - rawX), contentWidth - x));
+    const height = Math.max(0, Math.min(rawHeight - Math.max(0, y - rawY), contentHeight - y));
+
+    if (width < 40 || height < 40) {
+      activityView.setVisible(false);
+      return;
+    }
+
     activityView.setBounds({ x, y, width, height });
+    if (typeof activityView.setBorderRadius === 'function') {
+      const radius = Math.max(0, Math.round(Number(activityBounds.borderRadius ?? 10) * zoom));
+      activityView.setBorderRadius(radius);
+    }
     activityView.setVisible(true);
   }
   function stopActivityClipboardWatch() {
@@ -316,10 +335,11 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     mainWindow.on('focus', () => overlay.setMainWindowFocused(true));
     mainWindow.on('blur', () => overlay.setMainWindowFocused(false));
     mainWindow.on('resize', layoutViews);
-    mainWindow.on('maximize', () => sendTo(titleView, 'desktop:maximized', true));
-    mainWindow.on('unmaximize', () => sendTo(titleView, 'desktop:maximized', false));
+    mainWindow.on('maximize', () => { sendTo(titleView, 'desktop:maximized', true); layoutViews(); });
+    mainWindow.on('unmaximize', () => { sendTo(titleView, 'desktop:maximized', false); layoutViews(); });
     mainWindow.on('enter-full-screen', layoutViews);
     mainWindow.on('leave-full-screen', layoutViews);
+    appView.webContents.on('zoom-changed', () => positionActivityView());
     appView.webContents.on('enter-html-full-screen', () => {
       htmlFullscreen = true;
       layoutViews();

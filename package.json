@@ -1,7 +1,7 @@
 {
   "name": "disalive-desktop",
   "productName": "Disalive",
-  "version": "1.0.16",
+  "version": "1.0.17",
   "description": "Desktop client for Disalive",
   "author": "Disalive",
   "license": "MIT",
@@ -11,6 +11,8 @@
     "start": "electron .",
     "package:win": "npm run icon && electron-builder --win dir --x64",
     "make:win": "npm run icon && electron-builder --win nsis --x64 && node build/build-release.cjs",
+    "upload:win": "node build/upload-release.cjs",
+    "release:win": "npm run make:win && npm run upload:win",
     "make:mac": "npm run icon && electron-builder --mac dmg --arm64 --x64",
     "make:mac:arm64": "npm run icon && electron-builder --mac dmg --arm64",
     "make:mac:x64": "npm run icon && electron-builder --mac dmg --x64",
@@ -19,9 +21,9 @@
   "build": {
     "appId": "ru.disalive.desktop",
     "productName": "Disalive",
-    "buildVersion": "1.0.16.0",
+    "buildVersion": "1.0.17.0",
     "directories": {
-      "output": "out/1.0.16.0"
+      "output": "out/1.0.17.0"
     },
     "files": [
       "src/**/*",
