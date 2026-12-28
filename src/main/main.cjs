@@ -229,9 +229,11 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       try {
         const parsed = new URL(text);
         const hostOk = activityAllowedHosts.size === 0 || activityAllowedHosts.has(parsed.hostname);
+        const lastSeg = parsed.pathname.replace(/\/+$/, '').split('/').filter(Boolean).pop() || '';
+        const hasPathRoom = /[0-9]/.test(lastSeg) && lastSeg.length >= 4;
         const matchesRoom = activityRoomPattern
           ? activityRoomPattern.test(text)
-          : Boolean(parsed.search || parsed.hash);
+          : Boolean(parsed.search || parsed.hash || hasPathRoom);
         if (hostOk && matchesRoom) {
           sendTo(appView, 'desktop:activity-url-changed', text);
         }
@@ -263,7 +265,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     activityAllowedHosts = hosts;
     activityRoomPattern = null;
     if (typeof payload.roomUrlPattern === 'string' && payload.roomUrlPattern.trim() && payload.roomUrlPattern.length <= 160) {
-      try { activityRoomPattern = new RegExp(payload.roomUrlPattern.trim()); } catch { activityRoomPattern = null; }
+      try { activityRoomPattern = new RegExp(payload.roomUrlPattern.trim(), 'i'); } catch { activityRoomPattern = null; }
     }
     if (!activityView || activityView.webContents.isDestroyed()) {
       activityView = new WebContentsView({
