@@ -1,3 +1,4 @@
+const os = require('node:os');
 const path = require('node:path');
 const paths = require('./paths.cjs');
 const hotkeys = require('./hotkeys.cjs');
@@ -318,6 +319,15 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     mainWindow.focus();
     trayMenuWindow?.hide();
   }
+  function buildDesktopUserAgent(baseUa) {
+    const version = app.getVersion() || '1.0.0';
+    const rawHost = String(os.hostname() || '').trim();
+    const safeHost = rawHost.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+    const cleaned = String(baseUa || '').replace(/\s*Electron\/[^\s]+/gi, '').trim();
+    const hostToken = safeHost ? ` DisaliveHost/${encodeURIComponent(safeHost)}` : '';
+    return `${cleaned} DisaliveClient/${version}${hostToken}`;
+  }
+
   function createMainWindow() {
     mainWindow = new BrowserWindow({ title: 'Disalive', width: 1280, height: 800, minWidth: 800, minHeight: 600,
       frame: false, backgroundColor: '#1e1f22', autoHideMenuBar: true,
@@ -327,6 +337,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     appView = new WebContentsView({ webPreferences: { preload: paths.preload('app-preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false,
       backgroundThrottling: true } });
+    appView.webContents.setUserAgent(buildDesktopUserAgent(appView.webContents.getUserAgent()));
     mainWindow.contentView.addChildView(appView);
     mainWindow.contentView.addChildView(titleView);
     layoutViews();
