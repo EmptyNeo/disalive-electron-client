@@ -19,6 +19,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   let activityBounds = null;
   let activityAllowedHosts = new Set();
   let activityClipboardTimer = null;
+  let activityRoomPattern = null;
   let lastActivityClipboard = '';
   let notificationCleanupTimer = null;
   let tooltipCleanupTimer = null;
@@ -228,7 +229,10 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       try {
         const parsed = new URL(text);
         const hostOk = activityAllowedHosts.size === 0 || activityAllowedHosts.has(parsed.hostname);
-        if (hostOk && (parsed.search || parsed.hash)) {
+        const matchesRoom = activityRoomPattern
+          ? activityRoomPattern.test(text)
+          : Boolean(parsed.search || parsed.hash);
+        if (hostOk && matchesRoom) {
           sendTo(appView, 'desktop:activity-url-changed', text);
         }
       } catch { /* ignore */ }
@@ -238,6 +242,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     stopActivityClipboardWatch();
     activityBounds = null;
     activityAllowedHosts = new Set();
+    activityRoomPattern = null;
     if (!activityView) return;
     if (mainWindow && !mainWindow.isDestroyed()) {
       try { mainWindow.contentView.removeChildView(activityView); } catch { /* ignore */ }
@@ -256,6 +261,10 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     }
     try { hosts.add(new URL(payload.url).hostname.toLowerCase()); } catch { /* ignore */ }
     activityAllowedHosts = hosts;
+    activityRoomPattern = null;
+    if (typeof payload.roomUrlPattern === 'string' && payload.roomUrlPattern.trim() && payload.roomUrlPattern.length <= 160) {
+      try { activityRoomPattern = new RegExp(payload.roomUrlPattern.trim()); } catch { activityRoomPattern = null; }
+    }
     if (!activityView || activityView.webContents.isDestroyed()) {
       activityView = new WebContentsView({
         webPreferences: {
@@ -279,8 +288,12 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       mainWindow.contentView.addChildView(activityView);
     }
     positionActivityView();
-    startActivityClipboardWatch();
-    if (activityView.webContents.getURL() !== payload.url) {
+    if (payload.autoSyncClipboard !== false) {
+      startActivityClipboardWatch();
+    } else {
+      stopActivityClipboardWatch();
+    }
+    if (payload.forceReload || activityView.webContents.getURL() !== payload.url) {
       void activityView.webContents.loadURL(payload.url).catch(() => {});
     }
   }
@@ -702,6 +715,12 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       if (event.sender !== appView?.webContents) return;
       activityBounds = bounds || null;
       positionActivityView();
+    });
+    ipcMain.on('desktop:activity-reload', (event) => {
+      if (event.sender !== appView?.webContents) return;
+      if (activityView && !activityView.webContents.isDestroyed()) {
+        activityView.webContents.reload();
+      }
     });
     ipcMain.on('desktop:activity-close', (event) => {
       if (event.sender !== appView?.webContents) return;
