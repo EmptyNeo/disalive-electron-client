@@ -17,6 +17,8 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   const defaultTheme = { background: '#1e1f22', foreground: '#dbdee1', muted: '#949ba4', border: '#3f4147', accent: '#0e6ee2', danger: '#ed4245' };
   let theme = { ...defaultTheme, 'rail-gradient': 'none', 'rail-gradient-height': '32px', snowEnabled: false, isLight: false };
   let mainWindow, appView, titleView, pickerView, activityView, tray, trayMenuWindow, notificationWindow, tooltipWindow, splashWindow;
+  const popoutWindows = new Map();
+  let popoutCascadeIndex = 0;
   let activityBounds = null;
   let activityAllowedHosts = new Set();
   let activityClipboardTimer = null;
@@ -77,6 +79,9 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     if (typeof nextTheme.snowEnabled === 'boolean') theme.snowEnabled = nextTheme.snowEnabled;
     if (typeof nextTheme.isLight === 'boolean') theme.isLight = nextTheme.isLight;
     sendTo(titleView, 'desktop:theme', theme);
+    for (const entry of popoutWindows.values()) {
+      sendTo(entry.titleView, 'desktop:theme', theme);
+    }
     if (notificationWindow && !notificationWindow.isDestroyed()) notificationWindow.webContents.send('desktop:theme', theme);
     if (trayMenuWindow && !trayMenuWindow.isDestroyed()) trayMenuWindow.webContents.send('desktop:theme', theme);
     if (tooltipWindow && !tooltipWindow.isDestroyed()) tooltipWindow.webContents.send('desktop:theme', theme);
@@ -328,6 +333,186 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     return `${cleaned} DisaliveClient/${version}${hostToken}`;
   }
 
+  function normalizePopoutRoute(value) {
+    const cleaned = '/' + String(value || '').trim().replace(/^#?\/+/, '').replace(/\/+$/, '');
+    return /^\/(?:chat\/\d+|servers\/\d+\/channels\/\d+)$/.test(cleaned) ? cleaned : null;
+  }
+  function isPopoutSiteUrl(value) {
+    try {
+      const parsed = new URL(String(value || ''));
+      return parsed.origin === siteOrigin && parsed.searchParams.get('popout') === '1' && Boolean(normalizePopoutRoute(parsed.hash));
+    } catch { return false; }
+  }
+  function findPopoutByAppContents(contents) {
+    if (!contents) return null;
+    for (const entry of popoutWindows.values()) {
+      if (entry.appView?.webContents === contents) return entry;
+    }
+    return null;
+  }
+  function findPopoutByTitleContents(contents) {
+    if (!contents) return null;
+    for (const entry of popoutWindows.values()) {
+      if (entry.titleView?.webContents === contents) return entry;
+    }
+    return null;
+  }
+  function buildTitlePayload(payload, extra = {}) {
+    const title = String(payload?.title || 'Disalive').slice(0, 100);
+    const route = String(payload?.route || '');
+    const type = /servers\//.test(route) ? 'server' : /chat\//.test(route) ? 'chat'
+      : /discover-servers/.test(route) ? 'discover' : /profiles\//.test(route) ? 'profile' : 'friends';
+    let icon = '';
+    if (type === 'server' && typeof payload?.icon === 'string' && payload.icon.length < 2048) {
+      try {
+        const imagePath = payload.icon.replace(/^\/var\/www\/VoiceHub/, '');
+        const imageUrl = new URL(/^https?:\/\//.test(imagePath) ? imagePath : encodeURI(imagePath), siteOrigin);
+        if (imageUrl.protocol === 'https:') icon = imageUrl.href;
+      } catch { /* Use the app icon. */ }
+    }
+    return { title, type, icon, ...extra };
+  }
+  function openPopoutWindow(payload) {
+    const route = normalizePopoutRoute(payload?.route);
+    if (!route) return;
+    const windowKey = String(payload?.windowKey || route).slice(0, 100);
+    const existing = popoutWindows.get(windowKey);
+    if (existing && existing.win && !existing.win.isDestroyed()) {
+      if (existing.win.isMinimized()) existing.win.restore();
+      existing.win.show();
+      existing.win.focus();
+      return;
+    }
+
+    const display = (mainWindow && !mainWindow.isDestroyed())
+      ? screen.getDisplayMatching(mainWindow.getBounds())
+      : screen.getPrimaryDisplay();
+    const { workArea } = display;
+    const width = Math.min(960, Math.max(520, Math.round(workArea.width * 0.62)));
+    const height = Math.min(760, Math.max(540, Math.round(workArea.height * 0.78)));
+    const offset = (popoutCascadeIndex % 5) * 28;
+    popoutCascadeIndex += 1;
+    const x = Math.round(workArea.x + Math.max(16, (workArea.width - width) / 2 + offset));
+    const y = Math.round(workArea.y + Math.max(16, (workArea.height - height) / 2 + offset));
+
+    const initialTitle = String(payload?.title || 'Disalive').slice(0, 100);
+    const win = new BrowserWindow({
+      title: initialTitle,
+      x, y, width, height,
+      minWidth: 420,
+      minHeight: 480,
+      frame: false,
+      backgroundColor: theme.background || '#1e1f22',
+      autoHideMenuBar: true,
+      icon: paths.asset('icon.png')
+    });
+    const popoutTitleView = new WebContentsView({
+      webPreferences: {
+        preload: paths.preload('titlebar-preload.cjs'),
+        contextIsolation: true, nodeIntegration: false, sandbox: true
+      }
+    });
+    const popoutAppView = new WebContentsView({
+      webPreferences: {
+        preload: paths.preload('app-preload.cjs'),
+        contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false,
+        backgroundThrottling: true
+      }
+    });
+    popoutAppView.webContents.setUserAgent(buildDesktopUserAgent(popoutAppView.webContents.getUserAgent()));
+    win.contentView.addChildView(popoutAppView);
+    win.contentView.addChildView(popoutTitleView);
+
+    const entry = { key: windowKey, win, appView: popoutAppView, titleView: popoutTitleView, htmlFullscreen: false };
+    popoutWindows.set(windowKey, entry);
+
+    const layoutPopout = () => {
+      if (win.isDestroyed()) return;
+      const [contentWidth, contentHeight] = win.getContentSize();
+      popoutTitleView.setVisible(!entry.htmlFullscreen);
+      if (!entry.htmlFullscreen) popoutTitleView.setBounds({ x: 0, y: 0, width: contentWidth, height: headerHeight });
+      popoutAppView.setBounds({
+        x: 0,
+        y: entry.htmlFullscreen ? 0 : headerHeight,
+        width: contentWidth,
+        height: Math.max(1, contentHeight - (entry.htmlFullscreen ? 0 : headerHeight))
+      });
+    };
+    layoutPopout();
+
+    const setPopoutHidden = (hidden) => {
+      const isHidden = Boolean(hidden);
+      if (!popoutAppView.webContents.isDestroyed()) {
+        popoutAppView.webContents.setBackgroundThrottling(isHidden);
+        sendTo(popoutAppView, 'desktop:visibility', { hidden: isHidden });
+      }
+      sendTo(popoutTitleView, 'desktop:visibility', { hidden: isHidden });
+    };
+    win.on('minimize', () => setPopoutHidden(true));
+    win.on('hide', () => setPopoutHidden(true));
+    win.on('restore', () => setPopoutHidden(false));
+    win.on('show', () => setPopoutHidden(false));
+    win.on('resize', layoutPopout);
+    win.on('maximize', () => { sendTo(popoutTitleView, 'desktop:maximized', true); layoutPopout(); });
+    win.on('unmaximize', () => { sendTo(popoutTitleView, 'desktop:maximized', false); layoutPopout(); });
+    win.on('enter-full-screen', layoutPopout);
+    win.on('leave-full-screen', layoutPopout);
+    popoutAppView.webContents.on('enter-html-full-screen', () => { entry.htmlFullscreen = true; layoutPopout(); });
+    popoutAppView.webContents.on('leave-html-full-screen', () => { entry.htmlFullscreen = false; layoutPopout(); });
+
+    const handlePopoutKey = (event, input) => {
+      if (input.type !== 'keyDown') return;
+      if (input.key === 'F11') {
+        event.preventDefault();
+        if (entry.htmlFullscreen) void popoutAppView.webContents.executeJavaScript('document.exitFullscreen()').catch(() => {});
+        else win.setFullScreen(!win.isFullScreen());
+      } else if (input.key === 'Escape' && win.isFullScreen() && !entry.htmlFullscreen) {
+        event.preventDefault();
+        win.setFullScreen(false);
+      }
+    };
+    popoutAppView.webContents.on('before-input-event', handlePopoutKey);
+    popoutTitleView.webContents.on('before-input-event', handlePopoutKey);
+
+    popoutAppView.webContents.setWindowOpenHandler(({ url }) => {
+      if (isPopoutSiteUrl(url)) {
+        const parsed = new URL(url);
+        openPopoutWindow({ route: parsed.hash, windowKey: parsed.hash });
+      } else {
+        openExternalUrl(url);
+      }
+      return { action: 'deny' };
+    });
+    popoutAppView.webContents.on('will-navigate', (event, url) => {
+      if (isSiteUrl(url)) return;
+      event.preventDefault();
+      openExternalUrl(url);
+    });
+
+    win.on('closed', () => {
+      if (popoutWindows.get(windowKey) === entry) popoutWindows.delete(windowKey);
+      if (!popoutAppView.webContents.isDestroyed()) popoutAppView.webContents.close();
+      if (!popoutTitleView.webContents.isDestroyed()) popoutTitleView.webContents.close();
+    });
+
+    const initialTitlePayload = buildTitlePayload({ title: initialTitle, route, icon: payload?.icon }, { popout: true });
+    popoutTitleView.webContents.once('did-finish-load', () => {
+      sendTo(popoutTitleView, 'desktop:title', initialTitlePayload);
+      sendTo(popoutTitleView, 'desktop:theme', theme);
+      sendTo(popoutTitleView, 'desktop:navigation', { back: false, forward: false });
+    });
+
+    const targetUrl = `${siteUrl}?popout=1#${route}`;
+    void popoutTitleView.webContents.loadFile(paths.renderer('titlebar'));
+    void popoutAppView.webContents.loadURL(targetUrl).catch(() => {});
+  }
+  function closeAllPopoutWindows() {
+    for (const entry of [...popoutWindows.values()]) {
+      if (entry.win && !entry.win.isDestroyed()) entry.win.destroy();
+    }
+    popoutWindows.clear();
+  }
+
   function createMainWindow() {
     mainWindow = new BrowserWindow({ title: 'Disalive', width: 1280, height: 800, minWidth: 800, minHeight: 600,
       frame: false, backgroundColor: '#1e1f22', autoHideMenuBar: true,
@@ -400,7 +585,15 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       titleView?.webContents.close();
       mainWindow = appView = titleView = null;
     });
-    appView.webContents.setWindowOpenHandler(({ url }) => { openExternalUrl(url); return { action: 'deny' }; });
+    appView.webContents.setWindowOpenHandler(({ url }) => {
+      if (isPopoutSiteUrl(url)) {
+        const parsed = new URL(url);
+        openPopoutWindow({ route: parsed.hash, windowKey: parsed.hash });
+      } else {
+        openExternalUrl(url);
+      }
+      return { action: 'deny' };
+    });
     appView.webContents.on('will-navigate', (event, url) => {
       if (isSiteUrl(url)) return;
       event.preventDefault();
@@ -771,21 +964,22 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
         sendTo(appView, 'desktop:overlay-action', action);
       }
     });
+    ipcMain.on('desktop:open-popout', (event, payload) => {
+      if (event.sender !== appView?.webContents && !findPopoutByAppContents(event.sender)) return;
+      openPopoutWindow(payload);
+    });
     ipcMain.on('desktop:title', (event, payload) => {
-      if (event.sender !== appView?.webContents || !payload) return;
-      const title = String(payload.title || 'Disalive').slice(0, 100);
-      const route = String(payload.route || '');
-      const type = /servers\//.test(route) ? 'server' : /chat\//.test(route) ? 'chat'
-        : /discover-servers/.test(route) ? 'discover' : /profiles\//.test(route) ? 'profile' : 'friends';
-      let icon = '';
-      if (type === 'server' && typeof payload.icon === 'string' && payload.icon.length < 2048) {
-        try {
-          const imagePath = payload.icon.replace(/^\/var\/www\/VoiceHub/, '');
-          const imageUrl = new URL(/^https?:\/\//.test(imagePath) ? imagePath : encodeURI(imagePath), siteOrigin);
-          if (imageUrl.protocol === 'https:') icon = imageUrl.href;
-        } catch { /* Use the app icon. */ }
+      if (!payload) return;
+      if (event.sender === appView?.webContents) {
+        sendTo(titleView, 'desktop:title', buildTitlePayload(payload, { popout: false }));
+        return;
       }
-      sendTo(titleView, 'desktop:title', { title, type, icon });
+      const popout = findPopoutByAppContents(event.sender);
+      if (popout && !popout.win.isDestroyed()) {
+        const titlePayload = buildTitlePayload(payload, { popout: true });
+        popout.win.setTitle(titlePayload.title);
+        sendTo(popout.titleView, 'desktop:title', titlePayload);
+      }
     });
     ipcMain.on('desktop:theme', (event, payload) => {
       if (event.sender === appView?.webContents) {
@@ -795,20 +989,30 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     });
     ipcMain.on('desktop:notification', (event, payload) => { if (event.sender === appView?.webContents) showNotification(payload); });
     ipcMain.on('desktop:control', (event, command) => {
-      if (event.sender !== titleView?.webContents || !mainWindow) return;
-      const history = appView.webContents.navigationHistory;
-      if (command === 'back' && history.canGoBack()) history.goBack();
-      if (command === 'forward' && history.canGoForward()) history.goForward();
-      if (command === 'reload') appView.webContents.reload();
-      if (command === 'minimize') mainWindow.minimize();
-      if (command === 'maximize') mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize();
-      if (command === 'close') mainWindow.close();
-      updateNavigation();
+      if (event.sender === titleView?.webContents && mainWindow) {
+        const history = appView.webContents.navigationHistory;
+        if (command === 'back' && history.canGoBack()) history.goBack();
+        if (command === 'forward' && history.canGoForward()) history.goForward();
+        if (command === 'reload') appView.webContents.reload();
+        if (command === 'minimize') mainWindow.minimize();
+        if (command === 'maximize') mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize();
+        if (command === 'close') mainWindow.close();
+        updateNavigation();
+        return;
+      }
+      const popout = findPopoutByTitleContents(event.sender);
+      if (!popout || popout.win.isDestroyed()) return;
+      if (command === 'reload' && !popout.appView.webContents.isDestroyed()) popout.appView.webContents.reload();
+      if (command === 'minimize') popout.win.minimize();
+      if (command === 'maximize') popout.win.isMaximized() ? popout.win.unmaximize() : popout.win.maximize();
+      if (command === 'close') popout.win.close();
     });
     ipcMain.on('desktop:tooltip', (event, payload) => {
-      if (event.sender !== titleView?.webContents) return;
+      const popout = findPopoutByTitleContents(event.sender);
+      const hostWindow = event.sender === titleView?.webContents ? mainWindow : popout?.win;
+      if (!hostWindow || hostWindow.isDestroyed()) return;
       const requestId = ++tooltipRequest;
-      if (!payload?.text || !mainWindow?.isVisible()) {
+      if (!payload?.text || !hostWindow.isVisible()) {
         tooltipWindow?.hide();
         clearTimeout(tooltipCleanupTimer);
         tooltipCleanupTimer = setTimeout(() => {
@@ -831,7 +1035,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       }
       const text = String(payload.text).slice(0, 80);
       const width = Math.min(230, Math.max(76, text.length * 8 + 24));
-      const bounds = mainWindow.getBounds();
+      const bounds = hostWindow.getBounds();
       const display = screen.getDisplayMatching(bounds).workArea;
       const centerX = bounds.x + Number(payload.x || 0);
       const x = Math.round(Math.max(display.x + 4, Math.min(centerX - width / 2, display.x + display.width - width - 4)));
@@ -874,6 +1078,6 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       else startApplication();
       app.on('activate', openMainWindow);
     });
-    app.on('before-quit', () => { quitting = true; hotkeys.stop(); gameActivity.stop(); overlay.destroy(); });
+    app.on('before-quit', () => { quitting = true; closeAllPopoutWindows(); hotkeys.stop(); gameActivity.stop(); overlay.destroy(); });
   }
 }

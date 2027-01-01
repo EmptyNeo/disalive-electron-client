@@ -15,7 +15,12 @@ document.querySelectorAll('[data-action]').forEach(button => {
   });
 });
 
-window.desktopTitlebar.onTitle(({ title, type, icon: serverIcon }) => {
+window.desktopTitlebar.onTitle(({ title, type, icon: serverIcon, popout }) => {
+  if (typeof popout === 'boolean') {
+    document.documentElement.classList.toggle('is-popout', popout);
+    const closeBtn = document.querySelector('.window-controls .close');
+    if (closeBtn) closeBtn.setAttribute('aria-label', popout ? 'Закрыть окно' : 'Скрыть в трее');
+  }
   document.getElementById('title').textContent = title || 'Disalive';
   const holder = document.getElementById('icon');
   const image = document.createElement('img');

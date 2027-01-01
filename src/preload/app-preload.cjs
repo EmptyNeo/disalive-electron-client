@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('disaliveDesktop', {
   updateActivityBounds(bounds) { ipcRenderer.send('desktop:activity-bounds', bounds); },
   reloadActivity() { ipcRenderer.send('desktop:activity-reload'); },
   closeActivity() { ipcRenderer.send('desktop:activity-close'); },
+  openPopoutWindow(payload) { ipcRenderer.send('desktop:open-popout', payload); },
   onActivityUrlChanged(callback) {
     const handler = (_event, url) => callback(url);
     ipcRenderer.on('desktop:activity-url-changed', handler);
