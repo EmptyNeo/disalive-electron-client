@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('disaliveDesktop', {
-  updateTitle(title, route, icon) { ipcRenderer.send('desktop:title', { title, route, icon }); },
+  updateTitle(title, route, icon, titleParts) { ipcRenderer.send('desktop:title', { title, route, icon, titleParts }); },
   showNotification(data) { ipcRenderer.send('desktop:notification', data); },
   setHotkeys(data) { ipcRenderer.send('desktop:hotkeys', data); },
   onHotkey(callback) { ipcRenderer.on('desktop:hotkey', (_event, action) => callback(action)); },
@@ -26,8 +26,10 @@ contextBridge.exposeInMainWorld('disaliveDesktop', {
 
 ipcRenderer.on('desktop:visibility', (_event, state) => {
   const hidden = Boolean(state?.hidden);
+  const focused = typeof state?.focused === 'boolean' ? state.focused : !hidden;
+  window.__disaliveWindowState = { hidden, focused };
   document.documentElement?.classList.toggle('desktop-window-hidden', hidden);
-  window.dispatchEvent(new CustomEvent('desktop:visibility', { detail: { hidden } }));
+  window.dispatchEvent(new CustomEvent('desktop:visibility', { detail: { hidden, focused } }));
 });
 
 let themeTimer = null;

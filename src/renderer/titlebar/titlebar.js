@@ -15,13 +15,30 @@ document.querySelectorAll('[data-action]').forEach(button => {
   });
 });
 
-window.desktopTitlebar.onTitle(({ title, type, icon: serverIcon, popout }) => {
+window.desktopTitlebar.onTitle(({ title, titleParts, type, icon: serverIcon, popout }) => {
   if (typeof popout === 'boolean') {
     document.documentElement.classList.toggle('is-popout', popout);
     const closeBtn = document.querySelector('.window-controls .close');
     if (closeBtn) closeBtn.setAttribute('aria-label', popout ? 'Закрыть окно' : 'Скрыть в трее');
   }
-  document.getElementById('title').textContent = title || 'Disalive';
+  const titleEl = document.getElementById('title');
+  if (Array.isArray(titleParts) && titleParts.length > 0) {
+    const frag = document.createDocumentFragment();
+    for (const part of titleParts) {
+      if (part.type === 'emoji' && part.src) {
+        const img = document.createElement('img');
+        img.className = 'title-emoji';
+        img.src = part.src;
+        img.alt = part.name || '';
+        frag.append(img);
+      } else if (part.type === 'text' && part.value) {
+        frag.append(document.createTextNode(part.value));
+      }
+    }
+    titleEl.replaceChildren(frag);
+  } else {
+    titleEl.textContent = title || 'Disalive';
+  }
   const holder = document.getElementById('icon');
   const image = document.createElement('img');
   image.alt = '';

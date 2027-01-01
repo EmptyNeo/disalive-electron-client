@@ -10,6 +10,7 @@ body { padding: 4px; color: var(--foreground, #dbdee1); font: 13px 'Manrope', 'S
 .content { min-width: 0; }
 .title { overflow: hidden; margin: 1px 0 4px; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
 .body { display: -webkit-box; overflow: hidden; color: var(--muted, #949ba4); line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.notif-emoji { width: 15px; height: 15px; vertical-align: -2.5px; object-fit: contain; display: inline-block; margin: 0 1px; }
 .close { position: absolute; top: 7px; right: 8px; display: flex; align-items: center; justify-content: center; width: 25px; height: 25px; padding: 0; border: 0; border-radius: 5px; color: var(--muted, #949ba4); background: transparent; cursor: pointer; font-size: 18px; line-height: 1; }
 .close svg { display: block; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .close:hover { color: var(--foreground, #dbdee1); background: color-mix(in srgb, var(--foreground, #dbdee1) 10%, transparent); }

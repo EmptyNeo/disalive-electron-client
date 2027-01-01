@@ -35,6 +35,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   let tooltipRequest = 0;
   let quitting = false;
   let windowHidden = false;
+  let windowFocused = true;
   let activeCall = false;
 
   function syncBackgroundThrottling() {
@@ -357,6 +358,27 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     }
     return null;
   }
+  function sanitizeTitleParts(parts, maxTextLen = 120) {
+    if (!Array.isArray(parts) || parts.length === 0) return null;
+    const result = [];
+    for (const part of parts.slice(0, 32)) {
+      if (!part || typeof part !== 'object') continue;
+      if (part.type === 'emoji') {
+        const src = typeof part.src === 'string' ? part.src : '';
+        if (/^(https?:\/\/|data:image\/(png|webp|gif|jpeg);base64,)/i.test(src)) {
+          result.push({
+            type: 'emoji',
+            name: String(part.name || '').slice(0, 48),
+            src
+          });
+        }
+      } else if (part.type === 'text') {
+        const value = String(part.value || '').slice(0, maxTextLen);
+        if (value) result.push({ type: 'text', value });
+      }
+    }
+    return result.length ? result : null;
+  }
   function buildTitlePayload(payload, extra = {}) {
     const title = String(payload?.title || 'Disalive').slice(0, 100);
     const route = String(payload?.route || '');
@@ -370,7 +392,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
         if (imageUrl.protocol === 'https:') icon = imageUrl.href;
       } catch { /* Use the app icon. */ }
     }
-    return { title, type, icon, ...extra };
+    return { title, titleParts: sanitizeTitleParts(payload?.titleParts), type, icon, ...extra };
   }
   function openPopoutWindow(payload) {
     const route = normalizePopoutRoute(payload?.route);
@@ -440,18 +462,24 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     };
     layoutPopout();
 
-    const setPopoutHidden = (hidden) => {
+    const setPopoutState = (hidden, focused) => {
       const isHidden = Boolean(hidden);
+      const isFocused = Boolean(focused) && !isHidden;
       if (!popoutAppView.webContents.isDestroyed()) {
         popoutAppView.webContents.setBackgroundThrottling(isHidden);
-        sendTo(popoutAppView, 'desktop:visibility', { hidden: isHidden });
+        sendTo(popoutAppView, 'desktop:visibility', { hidden: isHidden, focused: isFocused });
       }
-      sendTo(popoutTitleView, 'desktop:visibility', { hidden: isHidden });
+      sendTo(popoutTitleView, 'desktop:visibility', { hidden: isHidden, focused: isFocused });
     };
-    win.on('minimize', () => setPopoutHidden(true));
-    win.on('hide', () => setPopoutHidden(true));
-    win.on('restore', () => setPopoutHidden(false));
-    win.on('show', () => setPopoutHidden(false));
+    win.on('minimize', () => setPopoutState(true, false));
+    win.on('hide', () => setPopoutState(true, false));
+    win.on('restore', () => setPopoutState(false, win.isFocused()));
+    win.on('show', () => setPopoutState(false, win.isFocused()));
+    win.on('focus', () => setPopoutState(false, true));
+    win.on('blur', () => setPopoutState(!win.isVisible() || win.isMinimized(), false));
+    popoutAppView.webContents.on('did-finish-load', () => {
+      if (!win.isDestroyed()) setPopoutState(!win.isVisible() || win.isMinimized(), win.isFocused());
+    });
     win.on('resize', layoutPopout);
     win.on('maximize', () => { sendTo(popoutTitleView, 'desktop:maximized', true); layoutPopout(); });
     win.on('unmaximize', () => { sendTo(popoutTitleView, 'desktop:maximized', false); layoutPopout(); });
@@ -495,7 +523,10 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
       if (!popoutTitleView.webContents.isDestroyed()) popoutTitleView.webContents.close();
     });
 
-    const initialTitlePayload = buildTitlePayload({ title: initialTitle, route, icon: payload?.icon }, { popout: true });
+    const initialTitlePayload = buildTitlePayload(
+      { title: initialTitle, titleParts: payload?.titleParts, route, icon: payload?.icon },
+      { popout: true }
+    );
     popoutTitleView.webContents.once('did-finish-load', () => {
       sendTo(popoutTitleView, 'desktop:title', initialTitlePayload);
       sendTo(popoutTitleView, 'desktop:theme', theme);
@@ -526,25 +557,26 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     mainWindow.contentView.addChildView(appView);
     mainWindow.contentView.addChildView(titleView);
     layoutViews();
-    const setWindowHidden = (hidden) => {
+    const emitMainWindowState = (hidden, focused) => {
       windowHidden = Boolean(hidden);
+      windowFocused = Boolean(focused) && !windowHidden;
       positionActivityView();
       if (appView?.webContents && !appView.webContents.isDestroyed()) {
         syncBackgroundThrottling();
-        sendTo(appView, 'desktop:visibility', { hidden });
+        sendTo(appView, 'desktop:visibility', { hidden: windowHidden, focused: windowFocused });
       }
-      sendTo(titleView, 'desktop:visibility', { hidden });
-      if (hidden && tooltipWindow && !tooltipWindow.isDestroyed()) {
+      sendTo(titleView, 'desktop:visibility', { hidden: windowHidden, focused: windowFocused });
+      if (windowHidden && tooltipWindow && !tooltipWindow.isDestroyed()) {
         tooltipWindow.destroy();
         tooltipWindow = null;
       }
     };
-    mainWindow.on('minimize', () => { setWindowHidden(true); overlay.setMainWindowFocused(false); });
-    mainWindow.on('hide', () => { setWindowHidden(true); overlay.setMainWindowFocused(false); });
-    mainWindow.on('restore', () => setWindowHidden(false));
-    mainWindow.on('show', () => setWindowHidden(false));
-    mainWindow.on('focus', () => overlay.setMainWindowFocused(true));
-    mainWindow.on('blur', () => overlay.setMainWindowFocused(false));
+    mainWindow.on('minimize', () => { emitMainWindowState(true, false); overlay.setMainWindowFocused(false); });
+    mainWindow.on('hide', () => { emitMainWindowState(true, false); overlay.setMainWindowFocused(false); });
+    mainWindow.on('restore', () => emitMainWindowState(false, mainWindow.isFocused()));
+    mainWindow.on('show', () => emitMainWindowState(false, mainWindow.isFocused()));
+    mainWindow.on('focus', () => { emitMainWindowState(false, true); overlay.setMainWindowFocused(true); });
+    mainWindow.on('blur', () => { emitMainWindowState(!mainWindow.isVisible() || mainWindow.isMinimized(), false); overlay.setMainWindowFocused(false); });
     mainWindow.on('resize', layoutViews);
     mainWindow.on('maximize', () => { sendTo(titleView, 'desktop:maximized', true); layoutViews(); });
     mainWindow.on('unmaximize', () => { sendTo(titleView, 'desktop:maximized', false); layoutViews(); });
@@ -602,6 +634,9 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     for (const eventName of ['did-navigate', 'did-navigate-in-page', 'did-finish-load']) appView.webContents.on(eventName, updateNavigation);
     appView.webContents.on('did-finish-load', () => {
       if (!appView.webContents.getURL().startsWith(siteUrl)) hotkeys.configure(null, () => {});
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        emitMainWindowState(!mainWindow.isVisible() || mainWindow.isMinimized(), mainWindow.isFocused());
+      }
     });
     appView.webContents.on('did-fail-load', async (_event, code, _message, url, isMainFrame) => {
       if (code === -3 || !isMainFrame || !mainWindow || mainWindow.isDestroyed()) return;
@@ -803,15 +838,25 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     }
     clearTimeout(notificationCleanupTimer);
     if (notificationWindow.webContents.isDestroyed() || notificationWindow.webContents.isLoadingMainFrame()) return;
-    const display = mainWindow && !mainWindow.isDestroyed()
-      ? screen.getDisplayMatching(mainWindow.getBounds())
-      : screen.getPrimaryDisplay();
+    let display;
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()) {
+      display = screen.getDisplayMatching(mainWindow.getBounds());
+    } else {
+      try {
+        display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      } catch {
+        display = screen.getPrimaryDisplay();
+      }
+    }
     const { workArea } = display;
     const width = 366;
     const height = notifications.length * 72 + (notifications.length - 1) * 8 + 8;
     notificationWindow.setBounds({ x: workArea.x + workArea.width - width - 16,
       y: workArea.y + workArea.height - height - 16, width, height });
+    notificationWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+    notificationWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     notificationWindow.showInactive();
+    if (typeof notificationWindow.moveTop === 'function') notificationWindow.moveTop();
     notificationWindow.webContents.send('desktop:notifications', { notifications, theme });
   }
   function removeNotification(id) {
@@ -823,9 +868,11 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   function ensureNotificationWindow() {
     if (notificationWindow && !notificationWindow.isDestroyed() && !notificationWindow.webContents.isDestroyed()) return;
     const window = new BrowserWindow({ width: 366, height: 80, frame: false, transparent: true,
-      show: false, alwaysOnTop: true, skipTaskbar: true, resizable: false,
+      show: false, alwaysOnTop: true, focusable: false, skipTaskbar: true, resizable: false,
       webPreferences: { preload: paths.preload('notification-preload.cjs'),
         contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    window.setAlwaysOnTop(true, 'screen-saver', 1);
+    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     notificationWindow = window;
     window.on('closed', () => {
       if (notificationWindow !== window) return;
@@ -862,7 +909,9 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
   function showNotification(data) {
     if (!data || typeof data !== 'object') return;
     const title = String(data.title || 'Disalive').slice(0, 120);
+    const titleParts = sanitizeTitleParts(data.titleParts, 120);
     const body = String(data.body || '').slice(0, 600);
+    const bodyParts = sanitizeTitleParts(data.bodyParts, 400);
     const tag = String(data.tag || '').slice(0, 120);
     const route = typeof data.path === 'string' && /^\/?[\w/#-]+$/.test(data.path) ? data.path : '';
     let icon = '';
@@ -872,7 +921,7 @@ if (process.argv.some(argument => argument.startsWith('--squirrel-'))) {
     } catch { /* use fallback */ }
     applyTheme(data.theme);
     const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    notifications.push({ id, title, body, icon, route, tag });
+    notifications.push({ id, title, titleParts, body, bodyParts, icon, route, tag });
     while (notifications.length > 3) {
       const oldest = notifications.shift();
       clearTimeout(notificationTimers.get(oldest.id));

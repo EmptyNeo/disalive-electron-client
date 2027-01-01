@@ -13,6 +13,7 @@ button svg[hidden] { display: none; }
 html.is-popout #back, html.is-popout #forward { display: none; }
 .center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 7px; max-width: calc(100% - 250px); font-weight: 700; }
 #title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-emoji { width: 15px; height: 15px; vertical-align: -2.5px; object-fit: contain; display: inline-block; margin: 0 1px; }
 #icon { display: grid; place-items: center; width: 18px; height: 18px; flex: none; }
 #icon img { display: block; width: 18px; height: 18px; object-fit: cover; border-radius: 4px; }
 #icon img.server-icon { border-radius: 50%; }

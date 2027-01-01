@@ -3,6 +3,25 @@ function applyTheme(theme) {
   for (const [key, value] of Object.entries(theme)) document.documentElement.style.setProperty(`--${key}`, value);
 }
 window.desktopNotifications.onTheme(applyTheme);
+function renderRichText(target, fallbackText, parts) {
+  if (Array.isArray(parts) && parts.length > 0) {
+    const frag = document.createDocumentFragment();
+    for (const part of parts) {
+      if (part.type === 'emoji' && part.src) {
+        const img = document.createElement('img');
+        img.className = 'notif-emoji';
+        img.src = part.src;
+        img.alt = part.name || '';
+        frag.append(img);
+      } else if (part.type === 'text' && part.value) {
+        frag.append(document.createTextNode(part.value));
+      }
+    }
+    target.replaceChildren(frag);
+    return;
+  }
+  target.textContent = fallbackText || '';
+}
 function createCard(notification) {
     const card = document.createElement('article');
     card.className = 'notification';
@@ -16,10 +35,10 @@ function createCard(notification) {
     content.className = 'content';
     const title = document.createElement('div');
     title.className = 'title';
-    title.textContent = notification.title;
+    renderRichText(title, notification.title, notification.titleParts);
     const body = document.createElement('div');
     body.className = 'body';
-    body.textContent = notification.body;
+    renderRichText(body, notification.body, notification.bodyParts);
     content.append(title, body);
     const close = document.createElement('button');
     close.className = 'close';
